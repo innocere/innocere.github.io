@@ -69,9 +69,9 @@ select{width:100%;padding:12px;border-radius:12px;border:none;background:var(--s
 <script>
 const tg = window.Telegram && Telegram.WebApp;
 if (tg) { tg.ready(); tg.expand(); }
-// The bot passes this teacher's classes in the link: #<base64url JSON>
+// The bot passes this teacher's classes in the link: ?d=<base64url JSON> (Telegram uses the # part itself)
 function decode(h){ try{ h=h.replace(/-/g,'+').replace(/_/g,'/'); while(h.length%4) h+='='; return JSON.parse(decodeURIComponent(escape(atob(h)))); }catch(e){ return null; } }
-const D = decode(location.hash.slice(1)) || {n:"Demo", c:[["202612121930","Vinyasa Flow","Salle Ciele"],["202612190930","Vinyasa Flow","Salle Ciele"],["202612210930","Power Flow","Salle Ciele"]], t:["Aly Rizzi","Sarah Le Guenno","Teisha Harvey"], b:{}};
+const D = decode(new URLSearchParams(location.search).get('d') || '') || {n:"Demo", c:[["202612121930","Vinyasa Flow","Salle Ciele"],["202612190930","Vinyasa Flow","Salle Ciele"],["202612210930","Power Flow","Salle Ciele"]], t:["Aly Rizzi","Sarah Le Guenno","Teisha Harvey"], b:{}};
 // c: [key YYYYMMDDHHMM, class, room]; t: teacher names; b: {key: [names teaching around then]}
 const classes = (D.c||[]).map(([k,n,r])=>({k,n,r,date:k.slice(0,4)+'-'+k.slice(4,6)+'-'+k.slice(6,8)}));
 const teachDays = new Set(classes.map(c=>c.date));
@@ -146,11 +146,11 @@ function update(){
     if (picked.size){ tg.MainButton.setText(label); tg.MainButton.show(); ready?tg.MainButton.enable():tg.MainButton.disable(); }
     else tg.MainButton.hide();
   }
-  if (!tg || !tg.initData){ const fb=document.getElementById('fb'); fb.style.display=picked.size?'block':'none'; document.getElementById('fbBtn').textContent=label; document.getElementById('fbBtn').disabled=!ready; }
+  if (!tg){ const fb=document.getElementById('fb'); fb.style.display=picked.size?'block':'none'; document.getElementById('fbBtn').textContent=label; document.getElementById('fbBtn').disabled=!ready; }
 }
 function send(){
   const data = {a: mode==='group'?'post':'give', k:[...picked].sort(), s: mode==='pick'?pick.value:''};
-  if (tg && tg.initData) tg.sendData(JSON.stringify(data)); else alert('Would send: '+JSON.stringify(data));
+  if (tg) tg.sendData(JSON.stringify(data)); else alert('Would send: '+JSON.stringify(data));
 }
 if (tg && tg.MainButton) tg.MainButton.onClick(send);
 document.getElementById('fbBtn').onclick=send;
