@@ -38,6 +38,9 @@ select{width:100%;padding:12px;border-radius:12px;border:none;background:var(--s
 .warn{color:var(--warn);font-size:13px;margin-top:6px}
 .fallback{display:none;position:fixed;left:0;right:0;bottom:0;padding:12px 14px;background:var(--bg)}
 .fallback button{width:100%;padding:14px;border:none;border-radius:12px;background:var(--btn);color:var(--btntext);font-size:16px;font-weight:600}
+.name{display:block;width:100%;text-align:left;margin:6px 0;padding:12px 14px;border:none;border-radius:12px;background:var(--sec);color:var(--text);font-size:15px}
+.name.on{background:var(--green);color:#fff;font-weight:600}
+.hint{font-size:14px;opacity:.7;margin:4px 2px}
 </style>
 </head>
 <body>
@@ -59,7 +62,8 @@ select{width:100%;padding:12px;border-radius:12px;border:none;background:var(--s
   <h2>How to find a sub</h2>
   <div class="choice"><button id="optGroup" class="on">📣 Ask the teachers group</button><button id="optPick">👤 I have a sub</button></div>
   <div id="pickWrap" style="display:none;margin-top:8px">
-    <select id="pick"><option value="">Who is covering?</option></select>
+    <div class="hint" id="pickHint">Who is covering? Tap a name.</div>
+    <div id="pick"></div>
     <div class="warn" id="warn"></div>
   </div>
 </div>
@@ -128,17 +132,29 @@ function drawClasses(){
   update();
 }
 
-const pick = document.getElementById('pick');
-(D.t||[]).forEach(n=>{ const o=document.createElement('option'); o.value=n; o.textContent=n; pick.appendChild(o); });
-document.getElementById('optGroup').onclick=()=>{mode='group';update();};
-document.getElementById('optPick').onclick=()=>{mode='pick';update();};
-pick.onchange=update;
+// "I have a sub": a list of names to tap (a dropdown was easy to miss on phones)
+const pick = {value:''};
+function drawPick(){
+  const box=document.getElementById('pick'); box.innerHTML='';
+  if (!(D.t||[]).length){ box.textContent='No teacher list in this link. Close and tap Request a sub again.'; return; }
+  D.t.forEach(n=>{
+    const busy=[...picked].some(k=>(D.b&&D.b[k]||[]).includes(n));
+    const b=document.createElement('button'); b.className='name'+(pick.value===n?' on':'');
+    b.textContent=(pick.value===n?'✅ ':'')+n+(busy?' ⚠️':'');
+    b.onclick=()=>{ pick.value = pick.value===n?'':n; haptic(); update(); };
+    box.appendChild(b);
+  });
+}
+document.getElementById('optGroup').onclick=()=>{mode='group';haptic();update();};
+document.getElementById('optPick').onclick=()=>{mode='pick';haptic();update();
+  setTimeout(()=>document.getElementById('pickWrap').scrollIntoView({behavior:'smooth',block:'start'}),50);};
 
 function update(){
   document.getElementById('howSec').style.display = picked.size?'block':'none';
   document.getElementById('optGroup').classList.toggle('on', mode==='group');
   document.getElementById('optPick').classList.toggle('on', mode==='pick');
   document.getElementById('pickWrap').style.display = mode==='pick'?'block':'none';
+  if (mode==='pick') drawPick();
   const busy = mode==='pick' && pick.value ? [...picked].filter(k=>(D.b&&D.b[k]||[]).includes(pick.value)) : [];
   document.getElementById('warn').textContent = busy.length ? `⚠️ ${pick.value.split(' ')[0]} already teaches around ${busy.map(fmtDay).join(', ')}` : '';
   const ready = picked.size && (mode==='group' || pick.value);
