@@ -73,7 +73,8 @@ if (tg) { tg.ready(); tg.expand(); }
 function decode(h){ try{ h=h.replace(/-/g,'+').replace(/_/g,'/'); while(h.length%4) h+='='; return JSON.parse(decodeURIComponent(escape(atob(h)))); }catch(e){ return null; } }
 const D = decode(new URLSearchParams(location.search).get('d') || '') || {n:'', c:[], t:[], b:{}};
 // c: [key YYYYMMDDHHMM, class, room]; t: teacher names; b: {key: [names teaching around then]}
-const classes = (D.c||[]).map(([k,n,r])=>({k,n,r,date:k.slice(0,4)+'-'+k.slice(4,6)+'-'+k.slice(6,8)}));
+const classes = (D.c||[]).map(([k,n,r])=>({k,n,r,date:k.slice(0,4)+'-'+k.slice(4,6)+'-'+k.slice(6,8)}))
+  .filter(c=>new Date(+c.k.slice(0,4),+c.k.slice(4,6)-1,+c.k.slice(6,8),+c.k.slice(8,10)||0,+c.k.slice(10,12)||0)>new Date()); // the link can be a few days old: hide classes that already started
 const teachDays = new Set(classes.map(c=>c.date));
 const sel = new Set(), picked = new Set();
 let mode = 'group';
