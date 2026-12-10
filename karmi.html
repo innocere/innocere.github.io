@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>My tasks today</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:var(--tg-theme-bg-color,#fff);--text:var(--tg-theme-text-color,#111);--hint:var(--tg-theme-hint-color,#888);--link:var(--tg-theme-link-color,#2a7ae2);--btn:var(--tg-theme-button-color,#2a7ae2);--btntext:var(--tg-theme-button-text-color,#fff);--sec:var(--tg-theme-secondary-bg-color,#f2f2f5);--green:#2e9e5b;--greenbg:#e3f5ea;--star:#b26a00;--starbg:#fff4e0}
+*{box-sizing:border-box}
+body{max-width:520px;margin:0 auto;font:15px/1.4 -apple-system,system-ui,sans-serif;background:var(--bg);color:var(--text);padding:0 14px 90px}
+.top{position:sticky;top:0;background:var(--bg);padding:14px 0 10px;z-index:2}
+h1{font-size:18px;margin:0}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.change{border:none;background:none;color:var(--link);font-size:14px;padding:4px 0}
+.bar{height:8px;border-radius:4px;background:var(--sec);margin-top:10px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--green);transition:width .2s}
+.count{font-size:13px;color:var(--hint);margin-top:5px}
+.note{font-size:13px;background:var(--greenbg);color:var(--green);border-radius:10px;padding:8px 10px;margin-top:8px}
+.sec{margin-top:16px}
+.sec h2{display:flex;justify-content:space-between;font-size:13px;color:var(--hint);text-transform:uppercase;letter-spacing:.03em;margin:0 0 6px;font-weight:600}
+.task{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:none;background:var(--sec);color:var(--text);border-radius:12px;padding:13px 12px;margin-bottom:6px;font-size:15px;user-select:none}
+.task .c{flex:none;width:26px;height:26px;border-radius:50%;border:2px solid var(--hint);display:flex;align-items:center;justify-content:center;font-size:15px;color:transparent}
+.task.on{background:var(--greenbg)}
+.task.on .c{background:var(--green);border-color:var(--green);color:#fff}
+.task.on .t{color:var(--hint);text-decoration:line-through}
+.task .f{display:block;font-size:12px;color:var(--star);margin-top:2px}
+.star h2{color:var(--star)}
+.star .task{background:var(--starbg)}
+.star .task.on{background:var(--greenbg)}
+.lists button{display:block;width:100%;text-align:left;margin:6px 0;padding:14px;border:none;border-radius:12px;background:var(--sec);color:var(--text);font-size:15px}
+.lists button b{display:block}
+.lists button span{font-size:13px;color:var(--hint)}
+.err{color:#c0392b;padding:30px 0;text-align:center}
+.fallback{display:none;position:fixed;left:0;right:0;bottom:0;padding:12px 14px;background:var(--bg)}
+.fallback button{width:100%;padding:14px;border:none;border-radius:12px;background:var(--btn);color:var(--btntext);font-size:16px;font-weight:600}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="fallback" id="fb"><button id="fbBtn">Finish shift</button></div>
+
+<script>
+const tg = window.Telegram && Telegram.WebApp && Telegram.WebApp.initData !== undefined ? Telegram.WebApp : null;
+if (tg) { tg.ready(); tg.expand(); }
+const inTg = !!(tg && tg.initData);
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function haptic(){ try{ tg && tg.HapticFeedback.selectionChanged(); }catch(e){} }
+
+// The bot passes the task lists in the link: ?z=<base64url of raw-deflated JSON>
+// {n: name, u: usual list key or null, l: {key: [title, [[section, [tasks]]]]}, x: [[id, task, from]]}
+async function load(){
+  const p = new URLSearchParams(location.search);
+  let b = (p.get('z') || '').replace(/-/g,'+').replace(/_/g,'/');
+  while (b.length % 4) b += '=';
+  const bytes = Uint8Array.from(atob(b), c => c.charCodeAt(0));
+  const s = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return JSON.parse(await new Response(s).text());
+}
+
+// Ticks are kept in Telegram's cloud storage (same phone or another), so closing the page loses nothing.
+const store = {
+  get(k){ return new Promise(r => {
+    if (inTg && tg.CloudStorage && tg.isVersionAtLeast && tg.isVersionAtLeast('6.9')) tg.CloudStorage.getItem(k, (e, v) => r(e ? null : v || null));
+    else { try { r(localStorage.getItem(k)); } catch(e) { r(null); } }
+  }); },
+  set(k, v){
+    if (inTg && tg.CloudStorage && tg.isVersionAtLeast && tg.isVersionAtLeast('6.9')) tg.CloudStorage.setItem(k, v, () => {});
+    else { try { localStorage.setItem(k, v); } catch(e) {} }
+  }
+};
+
+const now = new Date();
+const pad = n => String(n).padStart(2, '0');
+const today = now.getFullYear() + pad(now.getMonth()+1) + pad(now.getDate());
+const hhmm = () => { const d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+let D, run;   // run: {l: list key, d: [ticked keys], x: [ticked extra ids], st: start time, fin: time sent}
+
+function save(){ store.set('karmi_' + today, JSON.stringify(run)); }
+function total(){ const L = D.l[run.l]; return (D.x||[]).length + L[1].reduce((a, s) => a + s[1].length, 0); }
+function done(){ return run.d.length + run.x.length; }
+
+function pickList(){
+  hideButton();
+  const usual = D.u;
+  $('app').innerHTML = `<div class="top"><h1>🧹 Which shift today?</h1><div class="count">${esc(D.n)}</div></div>
+    <div class="lists">${Object.entries(D.l).map(([k, [title, secs]]) =>
+      `<button data-k="${esc(k)}"><b>${esc(title)}${k===usual?' ⭐':''}</b><span>${secs.map(s=>esc(s[0])).join(' · ')}</span></button>`).join('')}</div>`;
+  document.querySelectorAll('.lists button').forEach(b => b.onclick = () => {
+    haptic(); run = {l: b.dataset.k, d: [], x: [], st: run && run.st || hhmm()}; save(); draw();
+  });
+}
+
+function draw(){
+  const [title, secs] = D.l[run.l];
+  const x = D.x || [];
+  let h = `<div class="top"><div class="row"><h1>🧹 ${esc(title)}</h1><button class="change" id="chg">Change shift</button></div>
+    <div class="bar"><i id="bar"></i></div><div class="count" id="count"></div>
+    ${run.fin ? `<div class="note">✅ Report sent at ${esc(run.fin)}. You can still tick more and send it again.</div>` : ''}</div>`;
+  if (x.length){
+    h += `<div class="sec star"><h2><span>⭐ Special tasks</span><span id="cx"></span></h2>` +
+      x.map(([id, t, f]) => `<button class="task${run.x.includes(id)?' on':''}" data-x="${esc(id)}"><span class="c">✓</span><span class="t">${esc(t)}<span class="f">from ${esc(f||'Olga')}</span></span></button>`).join('') + `</div>`;
+  }
+  secs.forEach(([name, tasks], n) => {
+    h += `<div class="sec"><h2><span>${esc(name)}</span><span id="c${n}"></span></h2>` +
+      tasks.map((t, i) => `<button class="task${run.d.includes(n+'.'+i)?' on':''}" data-k="${n}.${i}"><span class="c">✓</span><span class="t">${esc(t)}</span></button>`).join('') + `</div>`;
+  });
+  $('app').innerHTML = h;
+  $('chg').onclick = () => {
+    if (done() && !confirm('Change shift? Your ticks on this list will be cleared.')) return;
+    pickList();
+  };
+  document.querySelectorAll('.task').forEach(b => b.onclick = () => {
+    haptic();
+    const arr = b.dataset.x ? run.x : run.d, k = b.dataset.x || b.dataset.k;
+    const i = arr.indexOf(k);
+    i < 0 ? arr.push(k) : arr.splice(i, 1);
+    b.classList.toggle('on', i < 0);
+    save(); counts();
+  });
+  counts();
+}
+
+function counts(){
+  const [, secs] = D.l[run.l];
+  const n = done(), t = total();
+  $('bar').style.width = (t ? 100 * n / t : 0) + '%';
+  $('count').textContent = `${n} of ${t} done` + (run.st ? ` · started ${run.st}` : '');
+  secs.forEach(([, tasks], s) => { $('c'+s).textContent = tasks.filter((_, i) => run.d.includes(s+'.'+i)).length + '/' + tasks.length; });
+  if ($('cx')) $('cx').textContent = run.x.length + '/' + D.x.length;
+  const label = `🏁 Finish shift (${n} of ${t})`;
+  if (inTg && tg.MainButton){ tg.MainButton.setText(label); tg.MainButton.show(); tg.MainButton.enable(); }
+  else { $('fb').style.display = 'block'; $('fbBtn').textContent = label; }
+}
+function hideButton(){ if (inTg && tg.MainButton) tg.MainButton.hide(); $('fb').style.display = 'none'; }
+
+function finish(){
+  const left = total() - done();
+  const go = () => {
+    run.fin = hhmm(); save();
+    const data = {a: 'kfin', l: run.l, d: run.d, x: run.x, st: run.st};
+    if (inTg) tg.sendData(JSON.stringify(data)); else alert('Would send: ' + JSON.stringify(data));
+  };
+  const q = 'Finish your shift?' + (left ? `\n${left} task${left>1?'s':''} not ticked yet.` : '');
+  if (inTg && tg.showConfirm && tg.isVersionAtLeast('6.2')) tg.showConfirm(q, ok => ok && go());
+  else if (confirm(q)) go();
+}
+if (tg && tg.MainButton) tg.MainButton.onClick(finish);
+$('fbBtn').onclick = finish;
+
+(async () => {
+  try { D = await load(); }
+  catch(e) { $('app').innerHTML = '<div class="err">Couldn\'t open the checklist. Close this and tap My tasks today again.<br><small>If it keeps happening, update Telegram.</small></div>'; return; }
+  const saved = await store.get('karmi_' + today);
+  try { run = saved && JSON.parse(saved); } catch(e) { run = null; }
+  if (run && D.l[run.l]){
+    const ids = (D.x||[]).map(e => e[0]);
+    run.x = (run.x||[]).filter(id => ids.includes(id));
+    draw();
+  } else if (D.u && D.l[D.u]){ run = {l: D.u, d: [], x: [], st: hhmm()}; save(); draw(); }
+  else { run = null; pickList(); }
+})();
+</script>
+</body>
+</html>
