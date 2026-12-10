@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Request a sub</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:var(--tg-theme-bg-color,#fff);--text:var(--tg-theme-text-color,#111);--hint:var(--tg-theme-hint-color,#888);--link:var(--tg-theme-link-color,#2a7ae2);--btn:var(--tg-theme-button-color,#2a7ae2);--btntext:var(--tg-theme-button-text-color,#fff);--sec:var(--tg-theme-secondary-bg-color,#f2f2f5);--green:#2e9e5b;--greenbg:#e3f5ea;--warn:#b26a00}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.4 -apple-system,system-ui,sans-serif;background:var(--bg);color:var(--text);padding:14px 14px 90px}
+h1{font-size:18px;margin:0 0 2px}
+.sub{color:var(--hint);font-size:13px;margin-bottom:12px}
+.cal{background:var(--sec);border-radius:14px;padding:10px}
+.calhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.calhead b{font-size:16px}
+.nav{border:none;background:none;font-size:20px;color:var(--link);padding:4px 10px}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+.dow{font-size:11px;color:var(--hint);padding:2px 0}
+.d{aspect-ratio:1;display:flex;align-items:center;justify-content:center;border-radius:50%;font-size:15px;position:relative;user-select:none}
+.d.past{color:var(--hint);opacity:.45}
+.d.teach{background:var(--greenbg);color:var(--green);font-weight:700}
+.d.sel{background:var(--green);color:#fff;font-weight:700}
+.d.today{outline:1.5px solid var(--link)}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--hint);margin:8px 2px 0}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;vertical-align:-1px;margin-right:4px}
+.sec{margin-top:16px}
+.sec h2{font-size:14px;color:var(--hint);text-transform:uppercase;letter-spacing:.03em;margin:0 0 6px;font-weight:600}
+.item{display:flex;align-items:center;gap:10px;background:var(--sec);border-radius:12px;padding:11px 12px;margin-bottom:6px}
+.item input{width:20px;height:20px;accent-color:var(--green)}
+.item .t{font-weight:600}
+.item .s{font-size:13px;color:var(--hint)}
+.none{color:var(--hint);font-size:14px;padding:6px 2px}
+.choice{display:flex;gap:8px}
+.choice button{flex:1;border:1.5px solid var(--sec);background:var(--sec);color:var(--text);border-radius:12px;padding:12px 8px;font-size:14px;font-weight:600}
+.choice button.on{border-color:var(--green);background:var(--greenbg);color:var(--green)}
+select{width:100%;padding:12px;border-radius:12px;border:none;background:var(--sec);color:var(--text);font-size:15px}
+.warn{color:var(--warn);font-size:13px;margin-top:6px}
+.fallback{display:none;position:fixed;left:0;right:0;bottom:0;padding:12px 14px;background:var(--bg)}
+.fallback button{width:100%;padding:14px;border:none;border-radius:12px;background:var(--btn);color:var(--btntext);font-size:16px;font-weight:600}
+</style>
+</head>
+<body>
+<h1>Request a sub</h1>
+<div class="sub" id="who"></div>
+
+<div class="cal">
+  <div class="calhead"><button class="nav" id="prev">‹</button><b id="month"></b><button class="nav" id="next">›</button></div>
+  <div class="grid" id="grid"></div>
+  <div class="legend"><span><i class="dot" style="background:var(--greenbg);border:1px solid var(--green)"></i>You teach</span><span><i class="dot" style="background:var(--green)"></i>Selected</span></div>
+</div>
+
+<div class="sec" id="classesSec" style="display:none">
+  <h2>Classes that need a sub</h2>
+  <div id="classes"></div>
+</div>
+
+<div class="sec" id="howSec" style="display:none">
+  <h2>How to find a sub</h2>
+  <div class="choice"><button id="optGroup" class="on">📣 Ask the teachers group</button><button id="optPick">👤 I have a sub</button></div>
+  <div id="pickWrap" style="display:none;margin-top:8px">
+    <select id="pick"><option value="">Who is covering?</option></select>
+    <div class="warn" id="warn"></div>
+  </div>
+</div>
+
+<div class="fallback" id="fb"><button id="fbBtn">Send</button></div>
+
+<script>
+const tg = window.Telegram && Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+// The bot passes this teacher's classes in the link: #<base64url JSON>
+function decode(h){ try{ h=h.replace(/-/g,'+').replace(/_/g,'/'); while(h.length%4) h+='='; return JSON.parse(decodeURIComponent(escape(atob(h)))); }catch(e){ return null; } }
+const D = decode(location.hash.slice(1)) || {n:"Demo", c:[["202612121930","Vinyasa Flow","Salle Ciele"],["202612190930","Vinyasa Flow","Salle Ciele"],["202612210930","Power Flow","Salle Ciele"]], t:["Aly Rizzi","Sarah Le Guenno","Teisha Harvey"], b:{}};
+// c: [key YYYYMMDDHHMM, class, room]; t: teacher names; b: {key: [names teaching around then]}
+const classes = (D.c||[]).map(([k,n,r])=>({k,n,r,date:k.slice(0,4)+'-'+k.slice(4,6)+'-'+k.slice(6,8)}));
+const teachDays = new Set(classes.map(c=>c.date));
+const sel = new Set(), picked = new Set();
+let mode = 'group';
+document.getElementById('who').textContent = `Hi ${D.n}! Tap the days you need covered.`;
+const today = new Date(); today.setHours(0,0,0,0);
+let view = new Date(today.getFullYear(), today.getMonth(), 1);
+const iso = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+function fmtTime(k){ let h=+k.slice(8,10), m=k.slice(10,12); const ap=h>=12?'pm':'am'; h=h%12||12; return h+(m==='00'?'':':'+m)+' '+ap; }
+function fmtDay(k){ const d=new Date(+k.slice(0,4),+k.slice(4,6)-1,+k.slice(6,8)); return d.toLocaleDateString('en-CA',{weekday:'short',month:'short',day:'numeric'}); }
+function haptic(){ try{ tg && tg.HapticFeedback.selectionChanged(); }catch(e){} }
+
+function drawCal(){
+  document.getElementById('month').textContent = view.toLocaleDateString('en-CA',{month:'long',year:'numeric'});
+  const g = document.getElementById('grid'); g.innerHTML='';
+  ['M','T','W','T','F','S','S'].forEach(x=>{const e=document.createElement('div');e.className='dow';e.textContent=x;g.appendChild(e);});
+  const first = (view.getDay()+6)%7, days = new Date(view.getFullYear(), view.getMonth()+1, 0).getDate();
+  for(let i=0;i<first;i++) g.appendChild(document.createElement('div'));
+  for(let d=1; d<=days; d++){
+    const dt = new Date(view.getFullYear(), view.getMonth(), d), k = iso(dt), e = document.createElement('div');
+    e.className='d'; e.textContent=d;
+    if (dt<today) e.classList.add('past');
+    else {
+      if (teachDays.has(k)) e.classList.add('teach');
+      if (sel.has(k)) e.classList.add('sel');
+      e.onclick = ()=>{ sel.has(k)?sel.delete(k):sel.add(k); classes.filter(c=>c.date===k).forEach(c=> sel.has(k)?picked.add(c.k):picked.delete(c.k)); haptic(); drawCal(); drawClasses(); };
+    }
+    if (+dt===+today) e.classList.add('today');
+    g.appendChild(e);
+  }
+  document.getElementById('prev').style.visibility = view<=new Date(today.getFullYear(),today.getMonth(),1)?'hidden':'visible';
+}
+document.getElementById('prev').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()-1,1);drawCal();};
+document.getElementById('next').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()+1,1);drawCal();};
+
+function drawClasses(){
+  const box = document.getElementById('classes'); box.innerHTML='';
+  const days = [...sel].sort();
+  document.getElementById('classesSec').style.display = days.length?'block':'none';
+  days.forEach(day=>{
+    const list = classes.filter(c=>c.date===day);
+    if (!list.length){ const e=document.createElement('div'); e.className='none'; const d=new Date(day+'T00:00'); e.textContent=d.toLocaleDateString('en-CA',{weekday:'short',month:'short',day:'numeric'})+': you have no class'; box.appendChild(e); return; }
+    list.forEach(c=>{
+      const row=document.createElement('label'); row.className='item';
+      row.innerHTML=`<input type="checkbox" ${picked.has(c.k)?'checked':''}><div><div class="t"></div><div class="s"></div></div>`;
+      row.querySelector('.t').textContent = `${fmtDay(c.k)} · ${fmtTime(c.k)}`;
+      row.querySelector('.s').textContent = `${c.n} · ${c.r}`;
+      row.querySelector('input').onchange = ev=>{ ev.target.checked?picked.add(c.k):picked.delete(c.k); haptic(); update(); };
+      box.appendChild(row);
+    });
+  });
+  update();
+}
+
+const pick = document.getElementById('pick');
+(D.t||[]).forEach(n=>{ const o=document.createElement('option'); o.value=n; o.textContent=n; pick.appendChild(o); });
+document.getElementById('optGroup').onclick=()=>{mode='group';update();};
+document.getElementById('optPick').onclick=()=>{mode='pick';update();};
+pick.onchange=update;
+
+function update(){
+  document.getElementById('howSec').style.display = picked.size?'block':'none';
+  document.getElementById('optGroup').classList.toggle('on', mode==='group');
+  document.getElementById('optPick').classList.toggle('on', mode==='pick');
+  document.getElementById('pickWrap').style.display = mode==='pick'?'block':'none';
+  const busy = mode==='pick' && pick.value ? [...picked].filter(k=>(D.b&&D.b[k]||[]).includes(pick.value)) : [];
+  document.getElementById('warn').textContent = busy.length ? `⚠️ ${pick.value.split(' ')[0]} already teaches around ${busy.map(fmtDay).join(', ')}` : '';
+  const ready = picked.size && (mode==='group' || pick.value);
+  const label = !picked.size ? '' : mode==='group' ? `Ask the group for ${picked.size} class${picked.size>1?'es':''}` : (pick.value ? `Give ${picked.size} class${picked.size>1?'es':''} to ${pick.value.split(' ')[0]}` : 'Pick who is covering');
+  if (tg && tg.MainButton){
+    if (picked.size){ tg.MainButton.setText(label); tg.MainButton.show(); ready?tg.MainButton.enable():tg.MainButton.disable(); }
+    else tg.MainButton.hide();
+  }
+  if (!tg || !tg.initData){ const fb=document.getElementById('fb'); fb.style.display=picked.size?'block':'none'; document.getElementById('fbBtn').textContent=label; document.getElementById('fbBtn').disabled=!ready; }
+}
+function send(){
+  const data = {a: mode==='group'?'post':'give', k:[...picked].sort(), s: mode==='pick'?pick.value:''};
+  if (tg && tg.initData) tg.sendData(JSON.stringify(data)); else alert('Would send: '+JSON.stringify(data));
+}
+if (tg && tg.MainButton) tg.MainButton.onClick(send);
+document.getElementById('fbBtn').onclick=send;
+drawCal(); drawClasses();
+</script>
+</body>
+</html>
