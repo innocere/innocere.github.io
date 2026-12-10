@@ -71,13 +71,13 @@ const tg = window.Telegram && Telegram.WebApp;
 if (tg) { tg.ready(); tg.expand(); }
 // The bot passes this teacher's classes in the link: ?d=<base64url JSON> (Telegram uses the # part itself)
 function decode(h){ try{ h=h.replace(/-/g,'+').replace(/_/g,'/'); while(h.length%4) h+='='; return JSON.parse(decodeURIComponent(escape(atob(h)))); }catch(e){ return null; } }
-const D = decode(new URLSearchParams(location.search).get('d') || '') || {n:"Demo", c:[["202612121930","Vinyasa Flow","Salle Ciele"],["202612190930","Vinyasa Flow","Salle Ciele"],["202612210930","Power Flow","Salle Ciele"]], t:["Aly Rizzi","Sarah Le Guenno","Teisha Harvey"], b:{}};
+const D = decode(new URLSearchParams(location.search).get('d') || '') || {n:'', c:[], t:[], b:{}};
 // c: [key YYYYMMDDHHMM, class, room]; t: teacher names; b: {key: [names teaching around then]}
 const classes = (D.c||[]).map(([k,n,r])=>({k,n,r,date:k.slice(0,4)+'-'+k.slice(4,6)+'-'+k.slice(6,8)}));
 const teachDays = new Set(classes.map(c=>c.date));
 const sel = new Set(), picked = new Set();
 let mode = 'group';
-document.getElementById('who').textContent = `Hi ${D.n}! Tap the days you need covered.`;
+document.getElementById('who').textContent = D.n ? `Hi ${D.n}! Tap the days you need covered.` : 'Open this from Request a sub in the Innocere bot.';
 const today = new Date(); today.setHours(0,0,0,0);
 let view = new Date(today.getFullYear(), today.getMonth(), 1);
 const iso = d => d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
