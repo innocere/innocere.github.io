@@ -198,8 +198,8 @@ function drawEdit(){
     h += `<h3>${esc(x.name)} · ${esc(nice(sel))}</h3>${x.movedFrom ? `<div class="hint" style="margin:-4px 0 8px">Normally on ${esc(nice(x.movedFrom))}. Changes replace the earlier move.</div>` : ''}
       <div class="seg" data-k="mode"><button data-v="day" class="${form.mode==='day'?'on':''}">Just this day</button>${x.extra ? '' : `<button data-v="week" class="${form.mode==='week'?'on':''}">Every ${DAYN[wd]} from now on</button>`}</div>`;
     const acts = form.mode === 'day'
-      ? (isK ? [['cancel',"I can't make it"],['move','Move it']] : (x.extra ? [['cancel','Remove this shift']] : [['move','Move'],['assign','Another karmi'],['cancel','Cancel this day']]))
-      : (isK ? [['change','New day or time'],['stop','Stop this shift']] : [['change','New day or time'],['assign','Another karmi'],['stop','Stop this shift']]);
+      ? (isK ? [['cancel',"I can't make it"],['move','Move it']] : (x.extra ? [['cancel','Remove this shift']] : [['move','Move'],['assign','Another karmi'],['cancel','Cancel this shift']]))
+      : (isK ? [['change','New day or time'],['stop','Stop recurring shift']] : [['change','New day or time'],['assign','Another karmi'],['stop','Stop recurring shift']]);
     if (!acts.find(a => a[0] === form.act)) form.act = acts[0][0];
     h += `<div class="lbl">What changes</div><div class="seg" data-k="act">${acts.map(([v,l]) => `<button data-v="${v}" class="${form.act===v?'on':''}${v==='cancel'||v==='stop'?' danger':''}">${l}</button>`).join('')}</div>`;
     if (form.mode === 'day' && form.act === 'move')
@@ -265,7 +265,7 @@ function describe(p){
     case 'day_assign': return `${p.name} covers ${who}'s shift on ${d}?`;
     case 'week_change': return `${who} works every ${DAYN[p.day]}, ${p.time}, starting ${d}?`;
     case 'week_assign': return `${p.name} takes over ${who}'s ${DAYN[DAYS[asDate(p.date).getDay()]]} shift, starting ${d}?`;
-    case 'week_stop': return `Stop ${who}'s ${DAYN[DAYS[asDate(p.date).getDay()]]} shift, starting ${d}?`;
+    case 'week_stop': return `Stop ${who}'s recurring ${DAYN[DAYS[asDate(p.date).getDay()]]} shift from ${d}?`;
     case 'karmi_leave': return `Remove ${p.name} from the schedule? No more shifts from ${d}.`;
     case 'add_once': return `Add a shift for ${p.name} on ${d}, ${p.time}?`;
     case 'add_week': return `Add ${p.name} every ${DAYN[p.day]}, ${p.time}, starting ${d}?`;
