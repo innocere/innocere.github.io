@@ -217,7 +217,15 @@ function drawEdit(){
   el.querySelectorAll('.seg').forEach(sg => sg.querySelectorAll('button').forEach(b => b.onclick = () => { read(); form[sg.dataset.k] = b.dataset.v; haptic(); drawEdit(); }));
   el.querySelectorAll('input,select').forEach(i => i.oninput = () => { read(); button(); });
   if ($('closeAdd')) $('closeAdd').onclick = () => { form = null; haptic(); draw(); };
-  if ($('leaveBtn')) $('leaveBtn').onclick = () => { form = {mode: 'leave', name: x.name, date: today}; pick = null; haptic(); draw(); setTimeout(() => $('edit').scrollIntoView({behavior: 'smooth', block: 'start'}), 50); };
+  if ($('leaveBtn')) $('leaveBtn').onclick = () => {
+    const n = x.name, openForm = () => { form = {mode: 'leave', name: n, date: today}; pick = null; haptic(); draw(); setTimeout(() => $('edit').scrollIntoView({behavior: 'smooth', block: 'start'}), 50); };
+    const removeNow = () => inTg && tg.sendData(JSON.stringify({a: 'kcal', op: 'karmi_leave', name: n, date: today, why: ''}));
+    const msg = `${n} no longer works here?\n\nAll of ${n}'s shifts will be removed from today on. Earlier weeks stay in the history.`;
+    if (inTg && tg.showPopup && tg.isVersionAtLeast('6.2')){
+      tg.showPopup({title: `Remove ${n}`, message: msg, buttons: [{id: 'now', type: 'destructive', text: 'Remove'}, {id: 'date', type: 'default', text: 'Pick a later date'}, {type: 'cancel'}]},
+        id => { if (id === 'now') removeNow(); else if (id === 'date') openForm(); });
+    } else if (confirm(msg)) removeNow();
+  };
   if (form.mode === 'add' && $('fDate')) $('fDate').onchange = () => { read(); if (form.date) { sel = form.date; } drawEdit(); };
   button();
 }
