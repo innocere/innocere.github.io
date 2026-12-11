@@ -45,6 +45,7 @@ input,select{width:100%;padding:11px;border-radius:10px;border:none;background:v
 .mini{font-size:12px;color:var(--hint);margin:0 0 3px 2px}
 input[type=time],input[type=date],select{-webkit-appearance:none;appearance:none;min-height:46px;font-size:17px}
 .hint{font-size:13px;color:var(--hint);margin-top:8px}
+.addp{border:none;background:var(--greenbg);color:var(--green);font-size:14px;font-weight:600;border-radius:16px;padding:6px 12px 6px 10px;white-space:nowrap}.addp b{font-size:17px;margin-right:2px}
 .plus{width:30px;height:30px;border-radius:50%;border:none;background:var(--greenbg);color:var(--green);font-size:20px;font-weight:600;line-height:1;padding:0}
 .wh{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}.wh h2{margin:0!important}
 .tog{display:flex;background:var(--sec);border-radius:9px;padding:2px}.tog button{border:none;background:none;color:var(--hint);font-size:13px;font-weight:600;padding:5px 10px;border-radius:7px}.tog button.on{background:var(--bg);color:var(--text)}
@@ -63,7 +64,7 @@ input[type=time],input[type=date],select{-webkit-appearance:none;appearance:none
   <div class="calhead"><button class="nav" id="prev">‹</button><b id="month"></b><button class="nav" id="next">›</button></div>
   <div class="grid" id="grid"></div>
 </div>
-<div class="sec"><div class="wh"><h2 id="dayt"></h2><button class="plus" id="addBtn" aria-label="Add a shift" style="display:none">+</button></div><div id="list"></div><div id="edit"></div></div>
+<div class="sec"><div class="wh"><h2 id="dayt"></h2><button class="addp" id="addBtn" style="display:none"><b>+</b> Add shift</button></div><div id="list"></div><div id="edit"></div></div>
 <div class="sec" id="weekSec"><div class="wh"><h2 id="weekT">Weekly shifts</h2><div class="tog" id="tog"><button data-v="day">By day</button><button data-v="name">By name</button></div></div><div class="who" id="who"></div></div>
 <div class="fb" id="fb"><button id="fbBtn"></button></div>
 <script>
@@ -122,7 +123,7 @@ function drawCal(){
   for (let d = 1; d <= n; d++){
     const ds = y+'-'+pad(m+1)+'-'+pad(d), s = shiftsOn(ds);
     const e = document.createElement('div');
-    e.className = 'd' + (s.length ? '' : ' none') + (s.some(x => x.tag) ? ' chg' : '') + (ds < today ? ' past' : '') + (ds === today ? ' today' : '') + (ds === sel ? ' sel' : '');
+    e.className = 'd' + (s.length ? '' : ' none') + (s.some(x => x.tag) ? ' chg' : '') + (ds < today ? ' past' : '') + (ds === today ? ' today' : '') + (ds === sel && !(form && form.mode === 'add') ? ' sel' : '');
     e.innerHTML = d + (s.length ? `<i>${s.map(x => esc(x.name[0])).join(' ')}</i>` : '');
     e.onclick = () => { sel = ds; pick = null; form = null; haptic(); draw(); };
     g.appendChild(e);
@@ -130,6 +131,7 @@ function drawCal(){
 }
 function drawDay(){
   $('dayt').textContent = asDate(sel).toLocaleDateString('en-CA', {weekday:'long', month:'long', day:'numeric'}) + (sel === today ? ' · today' : '');
+  if (form && form.mode === 'add'){ $('dayt').textContent = 'New shift'; $('list').innerHTML = ''; $('addBtn').style.display = 'none'; drawEdit(); return; }
   const s = shiftsOn(sel);
   const canEdit = sel >= today;
   let h = s.length ? s.map((x, i) => `<button class="sh${pick === i ? ' on' : ''}" data-i="${i}"><div class="av">${esc(x.name[0])}</div><div class="t">${esc(x.name)}<span class="s">${esc(x.time)}${x.note ? ' · ' + esc(x.note) : ''}</span></div>${x.tag ? `<span class="pill chg">${esc(x.tag)}</span>` : ''}</button>`).join('')
@@ -144,7 +146,7 @@ function drawDay(){
     form = {mode: x.extra ? 'day' : 'day', act: D.m === 'k' ? 'cancel' : 'move', x};
     draw();
   });
-  $('addBtn').onclick = () => { pick = null; form = {mode:'add', act:'once', x:null}; haptic(); draw(); };
+  $('addBtn').onclick = () => { pick = null; form = {mode:'add', act:'once', x:null, date: sel < today ? today : sel}; haptic(); draw(); };
   drawEdit();
 }
 // "1:30 – 5:00 pm" <-> ["13:30", "17:00"] so the page can use the phone's own time wheels
@@ -175,8 +177,10 @@ function drawEdit(){
   const x = form.x, isK = D.m === 'k', od = (x && x.movedFrom) || sel, wd = DAYS[asDate(od).getDay()];
   let h = '<div class="edit">';
   if (form.mode === 'add'){
-    h += `<h3>Add a shift on ${esc(nice(sel))}</h3>
-      <div class="seg" data-k="act"><button data-v="once" class="${form.act==='once'?'on':''}">Just this day</button><button data-v="week" class="${form.act==='week'?'on':''}">Every ${DAYN[wd]}</button></div>
+    const ad = form.date || sel, awd = DAYS[asDate(ad).getDay()];
+    h += `<div class="wh"><h3 style="margin:0">Add a shift</h3><button class="plus" id="closeAdd" aria-label="Close" style="background:var(--bg);color:var(--hint)">×</button></div>
+      <div class="lbl">Day</div><input type="date" id="fDate" min="${today}" value="${esc(ad)}">
+      <div class="lbl">How often</div><div class="seg" data-k="act"><button data-v="once" class="${form.act==='once'?'on':''}">Just this day</button><button data-v="week" class="${form.act==='week'?'on':''}">Every ${DAYN[awd]}</button></div>
       <div class="lbl">Karmi</div><select id="fName">${opts(D.n, form.name)}</select>
       <div class="lbl">Time</div>${timeRow('1:30 – 5:30 pm')}`;
   } else {
@@ -200,6 +204,8 @@ function drawEdit(){
   el.innerHTML = h;
   el.querySelectorAll('.seg').forEach(sg => sg.querySelectorAll('button').forEach(b => b.onclick = () => { read(); form[sg.dataset.k] = b.dataset.v; haptic(); drawEdit(); }));
   el.querySelectorAll('input,select').forEach(i => i.oninput = () => { read(); button(); });
+  if ($('closeAdd')) $('closeAdd').onclick = () => { form = null; haptic(); draw(); };
+  if (form.mode === 'add' && $('fDate')) $('fDate').onchange = () => { read(); if (form.date) { sel = form.date; } drawEdit(); };
   button();
 }
 function read(){
@@ -212,8 +218,9 @@ function payload(){
   read();
   const x = form.x, p = {a:'kcal', date: sel, why: form.why || ''};
   if (form.mode === 'add'){
-    if (!form.name || !form.time) return null;
-    Object.assign(p, form.act === 'once' ? {op:'add_once', time: form.time, name: form.name} : {op:'add_week', day: DAYS[asDate(sel).getDay()], time: form.time, name: form.name});
+    if (!form.name || !form.time || !form.date || form.date < today) return null;
+    p.date = form.date;
+    Object.assign(p, form.act === 'once' ? {op:'add_once', time: form.time, name: form.name} : {op:'add_week', day: DAYS[asDate(form.date).getDay()], time: form.time, name: form.name});
     return p;
   }
   p.sid = x.sid; if (x.movedFrom) p.date = x.movedFrom;
