@@ -41,7 +41,9 @@ h1{font-size:18px;margin:0 0 2px}
 .seg button.on{border-color:var(--green);background:var(--greenbg);color:var(--green)}
 .seg button.danger.on{border-color:var(--red);background:var(--redbg);color:var(--red)}
 input,select{width:100%;padding:11px;border-radius:10px;border:none;background:var(--bg);color:var(--text);font-size:15px}
-.row2{display:flex;gap:6px}.row2>*{flex:1}
+.row2{display:flex;gap:6px}.row2>*{flex:1;min-width:0}
+.mini{font-size:12px;color:var(--hint);margin:0 0 3px 2px}
+input[type=time],input[type=date],select{-webkit-appearance:none;appearance:none;min-height:46px;font-size:17px}
 .hint{font-size:13px;color:var(--hint);margin-top:8px}
 .add{width:100%;border:1.5px dashed var(--hint);background:none;color:var(--link);border-radius:12px;padding:10px;font-size:14px;font-weight:600}
 .who{display:grid;grid-template-columns:1fr 1fr;gap:6px}
@@ -143,6 +145,27 @@ function drawDay(){
   if ($('addBtn')) $('addBtn').onclick = () => { pick = null; form = {mode:'add', act:'once', x:null}; haptic(); draw(); };
   drawEdit();
 }
+// "1:30 – 5:00 pm" <-> ["13:30", "17:00"] so the page can use the phone's own time wheels
+function parseRange(t){
+  const parts = String(t || '').split(',')[0].split(/[–-]/).map(x => x.trim()).filter(Boolean);
+  const rx = /(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i;
+  const a = rx.exec(parts[0] || ''), b = rx.exec(parts[1] || '');
+  if (!a || !b) return ['13:30', '15:30'];
+  const ep = (b[3] || 'pm').toLowerCase();
+  const h24 = (h, ap) => (ap === 'pm' ? (h % 12) + 12 : h % 12);
+  let eh = h24(+b[1], ep), sp = (a[3] || '').toLowerCase();
+  if (!sp) sp = (ep === 'pm' && (+a[1] % 12) > (+b[1] % 12)) ? 'am' : ep;
+  return [pad(h24(+a[1], sp)) + ':' + (a[2] || '00'), pad(eh) + ':' + (b[2] || '00')];
+}
+function fmtRange(s, e){
+  const f = v => { const [h, mi] = v.split(':').map(Number); return {t: (h % 12 || 12) + ':' + pad(mi), ap: h < 12 ? 'am' : 'pm'}; };
+  const a = f(s), b = f(e);
+  return a.ap === b.ap ? `${a.t} – ${b.t} ${b.ap}` : `${a.t} ${a.ap} – ${b.t} ${b.ap}`;
+}
+function timeRow(cur){
+  const [st, en] = form.start ? [form.start, form.end] : parseRange(cur);
+  return `<div class="row2"><div><div class="mini">Starts</div><input type="time" id="fStart" value="${st}"></div><div><div class="mini">Ends</div><input type="time" id="fEnd" value="${en}"></div></div>`;
+}
 function opts(list, cur){ return list.map(v => `<option${v === cur ? ' selected' : ''}>${esc(v)}</option>`).join(''); }
 function drawEdit(){
   const el = $('edit');
@@ -153,7 +176,7 @@ function drawEdit(){
     h += `<h3>Add a shift on ${esc(nice(sel))}</h3>
       <div class="seg" data-k="act"><button data-v="once" class="${form.act==='once'?'on':''}">Just this day</button><button data-v="week" class="${form.act==='week'?'on':''}">Every ${DAYN[wd]}</button></div>
       <div class="lbl">Karmi</div><select id="fName">${opts(D.n, form.name)}</select>
-      <div class="lbl">Time</div><input id="fTime" placeholder="1:30 – 5:30 pm" value="${esc(form.time||'')}">`;
+      <div class="lbl">Time</div>${timeRow('1:30 – 5:30 pm')}`;
   } else {
     h += `<h3>${esc(x.name)} · ${esc(nice(sel))}</h3>${x.movedFrom ? `<div class="hint" style="margin:-4px 0 8px">Normally on ${esc(nice(x.movedFrom))}. Changes replace the earlier move.</div>` : ''}
       <div class="seg" data-k="mode"><button data-v="day" class="${form.mode==='day'?'on':''}">Just this day</button>${x.extra ? '' : `<button data-v="week" class="${form.mode==='week'?'on':''}">Every ${DAYN[wd]} from now on</button>`}</div>`;
@@ -163,11 +186,11 @@ function drawEdit(){
     if (!acts.find(a => a[0] === form.act)) form.act = acts[0][0];
     h += `<div class="lbl">What changes</div><div class="seg" data-k="act">${acts.map(([v,l]) => `<button data-v="${v}" class="${form.act===v?'on':''}${v==='cancel'||v==='stop'?' danger':''}">${l}</button>`).join('')}</div>`;
     if (form.mode === 'day' && form.act === 'move')
-      h += `<div class="lbl">New day and time</div><div class="row2"><input type="date" id="fDate" min="${today}" value="${esc(form.date||sel)}"><input id="fTime" value="${esc(form.time ?? x.time)}"></div>`;
+      h += `<div class="lbl">New day</div><input type="date" id="fDate" min="${today}" value="${esc(form.date||sel)}"><div class="lbl">Time</div>${timeRow(x.time)}`;
     if (form.act === 'assign')
       h += `<div class="lbl">Who takes it</div><select id="fName">${opts(D.n.filter(n => n !== x.name), form.name)}</select>`;
     if (form.mode === 'week' && form.act === 'change')
-      h += `<div class="lbl">New weekly day and time</div><div class="row2"><select id="fDay">${opts(Object.keys(DAYN), form.day || wd)}</select><input id="fTime" value="${esc(form.time ?? x.time)}"></div>`;
+      h += `<div class="lbl">New weekly day</div><select id="fDay">${opts(Object.keys(DAYN), form.day || wd)}</select><div class="lbl">Time</div>${timeRow(x.time)}`;
     if (form.mode === 'week') h += `<div class="hint">Starts ${esc(nice(sel))}. Earlier weeks stay as they were.</div>`;
   }
   if (isK) h += `<div class="lbl">Note for Olga</div><input id="fWhy" placeholder="I have an exam that day" value="${esc(form.why||'')}">`;
@@ -181,6 +204,7 @@ function read(){
   if (!form) return;
   const v = id => $(id) ? $(id).value.trim() : undefined;
   ['fName','fTime','fDate','fDay','fWhy'].forEach(id => { const k = {fName:'name',fTime:'time',fDate:'date',fDay:'day',fWhy:'why'}[id]; if ($(id)) form[k] = v(id); });
+  if ($('fStart') && $('fEnd')){ form.start = v('fStart'); form.end = v('fEnd'); form.time = (form.start && form.end && form.end > form.start) ? fmtRange(form.start, form.end) : ''; }
 }
 function payload(){
   read();
