@@ -43,7 +43,7 @@ h1{font-size:18px;margin:0}
 <script>
 const tg = window.Telegram && Telegram.WebApp && Telegram.WebApp.initData !== undefined ? Telegram.WebApp : null;
 if (tg) { tg.ready(); tg.expand(); }
-const inTg = !!(tg && tg.initData);
+const inTg = !!(tg && tg.platform && tg.platform !== 'unknown');  // keyboard-button mini apps get no initData
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function haptic(){ try{ tg && tg.HapticFeedback.selectionChanged(); }catch(e){} }
@@ -140,7 +140,7 @@ function finish(){
   const go = () => {
     run.fin = hhmm(); save();
     const data = {a: 'kfin', l: run.l, d: run.d, x: run.x, st: run.st};
-    if (inTg) tg.sendData(JSON.stringify(data)); else alert('Would send: ' + JSON.stringify(data));
+    if (inTg) tg.sendData(JSON.stringify(data));
   };
   const q = 'Finish your shift?' + (left ? `\n${left} task${left>1?'s':''} not ticked yet.` : '');
   if (inTg && tg.showConfirm && tg.isVersionAtLeast('6.2')) tg.showConfirm(q, ok => ok && go());

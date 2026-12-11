@@ -70,7 +70,7 @@ input[type=time],input[type=date],select{-webkit-appearance:none;appearance:none
 <div class="fb" id="fb"><button id="fbBtn"></button></div>
 <script>
 const tg = window.Telegram && Telegram.WebApp;
-const inTg = !!(tg && tg.initData);
+const inTg = !!(tg && tg.platform && tg.platform !== 'unknown');  // keyboard-button mini apps get no initData
 if (tg) { tg.ready(); tg.expand(); }
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -243,9 +243,26 @@ function button(){
     if (form){ tg.MainButton.setText(label); tg.MainButton.show(); ok ? tg.MainButton.enable() : tg.MainButton.disable(); } else tg.MainButton.hide();
   } else { $('fb').style.display = form ? 'block' : 'none'; $('fbBtn').textContent = label; $('fbBtn').disabled = !ok; }
 }
+function describe(p){
+  const x = form.x, who = x ? x.name : p.name, d = nice(p.date);
+  switch (p.op){
+    case 'day_cancel': return x && x.extra ? `Remove ${who}'s extra shift on ${d}?` : `Cancel ${who}'s shift on ${d}?`;
+    case 'day_move': return `Move ${who}'s shift from ${d} to ${nice(p.to_date)}, ${p.to_time}?`;
+    case 'day_assign': return `${p.name} covers ${who}'s shift on ${d}?`;
+    case 'week_change': return `${who} works every ${DAYN[p.day]}, ${p.time}, starting ${d}?`;
+    case 'week_assign': return `${p.name} takes over ${who}'s ${DAYN[DAYS[asDate(p.date).getDay()]]} shift, starting ${d}?`;
+    case 'week_stop': return `Stop ${who}'s ${DAYN[DAYS[asDate(p.date).getDay()]]} shift, starting ${d}?`;
+    case 'add_once': return `Add a shift for ${p.name} on ${d}, ${p.time}?`;
+    case 'add_week': return `Add ${p.name} every ${DAYN[p.day]}, ${p.time}, starting ${d}?`;
+  }
+  return 'Save this change?';
+}
 function send(){
   const p = payload(); if (!p) return;
-  if (inTg) tg.sendData(JSON.stringify(p)); else alert('Would send: ' + JSON.stringify(p));
+  const q = (D.m === 'k' ? 'Ask Olga: ' : '') + describe(p);
+  const go = () => inTg && tg.sendData(JSON.stringify(p));
+  if (inTg && tg.showConfirm && tg.isVersionAtLeast('6.2')) tg.showConfirm(q, ok => ok && go());
+  else if (confirm(q)) go();
 }
 if (tg && tg.MainButton) tg.MainButton.onClick(send);
 $('fbBtn').onclick = send;
@@ -256,7 +273,7 @@ $('next').onclick = () => { if (++m > 11) { m = 0; y++; } draw(); };
   try { D = await load(); } catch(e) { document.body.innerHTML = '<div class="err">Couldn\'t open the calendar. Close this and try again.</div>'; return; }
   D.c = D.c || []; D.n = D.n || [];
   if (D.m === 'k'){ $('title').textContent = '🧹 My shifts'; $('src').textContent = 'Tap a shift to ask Olga for a change.'; $('weekT').textContent = 'My weekly shifts'; }
-  else $('src').textContent = 'Tap a shift to move or change it.';
+  else $('src').style.display = 'none';
   let sortBy = 'day';
   try { sortBy = localStorage.getItem('kcalSort') || 'day'; } catch(_){}
   const live = D.s.filter(x => (!x[6] || x[6] >= today) && (D.m !== 'k' || x[1] === D.me));
