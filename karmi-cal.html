@@ -45,7 +45,7 @@ input,select{width:100%;padding:11px;border-radius:10px;border:none;background:v
 .mini{font-size:12px;color:var(--hint);margin:0 0 3px 2px}
 input[type=time],input[type=date],select{-webkit-appearance:none;appearance:none;min-height:46px;font-size:17px}
 .hint{font-size:13px;color:var(--hint);margin-top:8px}
-.add{width:100%;border:1.5px dashed var(--hint);background:none;color:var(--link);border-radius:12px;padding:10px;font-size:14px;font-weight:600}
+.plus{width:30px;height:30px;border-radius:50%;border:none;background:var(--greenbg);color:var(--green);font-size:20px;font-weight:600;line-height:1;padding:0}
 .wh{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}.wh h2{margin:0!important}
 .tog{display:flex;background:var(--sec);border-radius:9px;padding:2px}.tog button{border:none;background:none;color:var(--hint);font-size:13px;font-weight:600;padding:5px 10px;border-radius:7px}.tog button.on{background:var(--bg);color:var(--text)}
 .who{display:grid;grid-template-columns:1fr 1fr;gap:6px}
@@ -63,7 +63,7 @@ input[type=time],input[type=date],select{-webkit-appearance:none;appearance:none
   <div class="calhead"><button class="nav" id="prev">‹</button><b id="month"></b><button class="nav" id="next">›</button></div>
   <div class="grid" id="grid"></div>
 </div>
-<div class="sec"><h2 id="dayt"></h2><div id="list"></div><div id="edit"></div></div>
+<div class="sec"><div class="wh"><h2 id="dayt"></h2><button class="plus" id="addBtn" aria-label="Add a shift" style="display:none">+</button></div><div id="list"></div><div id="edit"></div></div>
 <div class="sec" id="weekSec"><div class="wh"><h2 id="weekT">Weekly shifts</h2><div class="tog" id="tog"><button data-v="day">By day</button><button data-v="name">By name</button></div></div><div class="who" id="who"></div></div>
 <div class="fb" id="fb"><button id="fbBtn"></button></div>
 <script>
@@ -134,7 +134,7 @@ function drawDay(){
   const canEdit = sel >= today;
   let h = s.length ? s.map((x, i) => `<button class="sh${pick === i ? ' on' : ''}" data-i="${i}"><div class="av">${esc(x.name[0])}</div><div class="t">${esc(x.name)}<span class="s">${esc(x.time)}${x.note ? ' · ' + esc(x.note) : ''}</span></div>${x.tag ? `<span class="pill chg">${esc(x.tag)}</span>` : ''}</button>`).join('')
     : `<div class="sh"><div class="t" style="font-weight:400;color:var(--hint)">${D.m === 'k' ? 'No shift for you this day' : 'No karmi scheduled'}</div></div>`;
-  if (canEdit && D.m === 'a') h += `<button class="add" id="addBtn">+ Add a shift on this day</button>`;
+  $('addBtn').style.display = (canEdit && D.m === 'a') ? 'block' : 'none';
   if (!canEdit && s.length) h += `<div class="hint">Past days can't be changed.</div>`;
   $('list').innerHTML = h;
   document.querySelectorAll('.sh[data-i]').forEach(b => b.onclick = () => {
@@ -144,7 +144,7 @@ function drawDay(){
     form = {mode: x.extra ? 'day' : 'day', act: D.m === 'k' ? 'cancel' : 'move', x};
     draw();
   });
-  if ($('addBtn')) $('addBtn').onclick = () => { pick = null; form = {mode:'add', act:'once', x:null}; haptic(); draw(); };
+  $('addBtn').onclick = () => { pick = null; form = {mode:'add', act:'once', x:null}; haptic(); draw(); };
   drawEdit();
 }
 // "1:30 – 5:00 pm" <-> ["13:30", "17:00"] so the page can use the phone's own time wheels
