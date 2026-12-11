@@ -56,7 +56,7 @@ input[type=time],input[type=date],select{-webkit-appearance:none;appearance:none
 .w.on{outline:2px solid var(--link)}
 .wl.on{color:var(--link);font-weight:700}
 .wt{display:flex;justify-content:space-between;align-items:center}
-.rm{border:none;background:var(--redbg);color:var(--red);font-size:12px;font-weight:600;border-radius:8px;padding:3px 8px}
+.leave{display:block;margin:14px auto 0;border:none;background:none;color:var(--hint);font-size:13px;text-decoration:underline;padding:4px}
 .wl{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;border:none;background:none;color:var(--hint);font-size:12px;padding:5px 0 0;gap:6px}.wl em{font-style:normal;color:var(--link);font-size:15px}
 .fb{display:none;position:fixed;left:0;right:0;bottom:0;padding:12px 14px;background:var(--bg)}
 .fb button{width:100%;padding:14px;border:none;border-radius:12px;background:var(--btn);color:var(--btntext);font-size:16px;font-weight:600}
@@ -210,12 +210,14 @@ function drawEdit(){
       h += `<div class="lbl">New day and time</div>${timeRow(x.time, `<div><div class="mini">Every</div><select id="fDay">${opts(Object.keys(DAYN), form.day || wd)}</select></div>`)}`;
     if (form.mode === 'week') h += `<div class="hint">Starts ${esc(nice(sel))}. Earlier weeks stay as they were.</div>`;
   }
+  if (!isK && x && form.mode !== 'add' && form.mode !== 'leave') h += `<button class="leave" id="leaveBtn">${esc(x.name)} no longer works here…</button>`;
   if (isK) h += `<div class="lbl">Note for Olga</div><input id="fWhy" placeholder="I have an exam that day" value="${esc(form.why||'')}">`;
   h += '</div>';
   el.innerHTML = h;
   el.querySelectorAll('.seg').forEach(sg => sg.querySelectorAll('button').forEach(b => b.onclick = () => { read(); form[sg.dataset.k] = b.dataset.v; haptic(); drawEdit(); }));
   el.querySelectorAll('input,select').forEach(i => i.oninput = () => { read(); button(); });
   if ($('closeAdd')) $('closeAdd').onclick = () => { form = null; haptic(); draw(); };
+  if ($('leaveBtn')) $('leaveBtn').onclick = () => { form = {mode: 'leave', name: x.name, date: today}; pick = null; haptic(); draw(); setTimeout(() => $('edit').scrollIntoView({behavior: 'smooth', block: 'start'}), 50); };
   if (form.mode === 'add' && $('fDate')) $('fDate').onchange = () => { read(); if (form.date) { sel = form.date; } drawEdit(); };
   button();
 }
@@ -266,7 +268,7 @@ function describe(p){
     case 'week_change': return `${who} works every ${DAYN[p.day]}, ${p.time}, starting ${d}?`;
     case 'week_assign': return `${p.name} takes over ${who}'s ${DAYN[DAYS[asDate(p.date).getDay()]]} shift, starting ${d}?`;
     case 'week_stop': return `Stop ${who}'s recurring ${DAYN[DAYS[asDate(p.date).getDay()]]} shift from ${d}?`;
-    case 'karmi_leave': return `Remove ${p.name} from the schedule? No more shifts from ${d}.`;
+    case 'karmi_leave': return `Are you sure you want to remove ${p.name} permanently? All of ${p.name}'s shifts will be removed from ${d} on.`;
     case 'add_once': return `Add a shift for ${p.name} on ${d}, ${p.time}?`;
     case 'add_week': return `Add ${p.name} every ${DAYN[p.day]}, ${p.time}, starting ${d}?`;
   }
@@ -307,9 +309,8 @@ $('next').onclick = () => { if (++m > 11) { m = 0; y++; } draw(); };
         .forEach(x => (groups[x[2]] = groups[x[2]] || []).push([x[0], x[1] + ' · ' + x[3] + from(x)]));
       var keys = order.filter(d => groups[d]);
     }
-    $('who').innerHTML = keys.map(k => `<div class="w${groups[k].some(g => g[0] === hl) || (form && form.mode === 'leave' && form.name === k && sortBy === 'name') ? ' on' : ''}"><div class="wt">${esc(sortBy === 'day' ? DAYN[k] : k)}${sortBy === 'name' && D.m === 'a' ? `<button class="rm" data-name="${esc(k)}">Remove</button>` : ''}</div>${groups[k].map(([id, t]) => `<button class="wl${id === hl ? ' on' : ''}" data-sid="${esc(id)}">${esc(t)}</button>`).join('')}</div>`).join('') || '<div class="hint">No weekly shifts.</div>';
+    $('who').innerHTML = keys.map(k => `<div class="w${groups[k].some(g => g[0] === hl) || (form && form.mode === 'leave' && form.name === k && sortBy === 'name') ? ' on' : ''}"><div class="wt">${esc(sortBy === 'day' ? DAYN[k] : k)}</div>${groups[k].map(([id, t]) => `<button class="wl${id === hl ? ' on' : ''}" data-sid="${esc(id)}">${esc(t)}</button>`).join('')}</div>`).join('') || '<div class="hint">No weekly shifts.</div>';
     document.querySelectorAll('.wl').forEach(b => b.onclick = () => editWeekly(b.dataset.sid));
-    document.querySelectorAll('.rm').forEach(b => b.onclick = () => { pick = null; form = {mode: 'leave', name: b.dataset.name, date: today}; haptic(); draw(); setTimeout(() => $('edit').scrollIntoView({behavior: 'smooth', block: 'start'}), 50); });
   }
   // tap a weekly shift: open "every week from now on" for its next date
   function editWeekly(sid){
