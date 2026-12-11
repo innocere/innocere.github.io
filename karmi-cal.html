@@ -136,9 +136,9 @@ function drawCal(){
   }
 }
 function drawDay(){
-  $('dayt').textContent = asDate(sel).toLocaleDateString('en-CA', {weekday:'long', month:'long', day:'numeric'}) + (sel === today ? ' · today' : '');
+  $('dayt').textContent = (form && form.only) ? `${form.x.name} · every ${DAYN[DAYS[asDate(sel).getDay()]]} · next ${nice(sel)}` : asDate(sel).toLocaleDateString('en-CA', {weekday:'long', month:'long', day:'numeric'}) + (sel === today ? ' · today' : '');
   if (form && (form.mode === 'add' || form.mode === 'leave')){ $('dayt').textContent = form.mode === 'add' ? 'New shift' : 'Karmi leaving'; $('list').innerHTML = ''; $('addBtn').style.display = 'none'; drawEdit(); return; }
-  const s = shiftsOn(sel);
+  const s = shiftsOn(sel).filter(o => !(form && form.only) || o.sid === form.x.sid);
   const canEdit = sel >= today;
   let h = s.length ? s.map((x, i) => `<button class="sh${pick === i ? ' on' : ''}" data-i="${i}"><div class="av">${esc(x.name[0])}</div><div class="t">${esc(x.name)}<span class="s">${esc(x.time)}${x.note ? ' · ' + esc(x.note) : ''}</span></div>${x.tag ? `<span class="pill chg">${esc(x.tag)}</span>` : ''}</button>`).join('')
     : `<div class="sh"><div class="t" style="font-weight:400;color:var(--hint)">${D.m === 'k' ? 'No shift for you this day' : 'No karmi scheduled'}</div></div>`;
@@ -330,8 +330,8 @@ $('next').onclick = () => { if (++m > 11) { m = 0; y++; } draw(); };
     sel = iso(d); y = d.getFullYear(); m = d.getMonth(); pick = null;
     const list = shiftsOn(sel), pi = list.findIndex(o => o.sid === sid);
     const inst = pi >= 0 ? list[pi] : {sid, name: base[1], time: base[3], note: base[4], date: sel, tag: ''};
-    if (pi >= 0) pick = pi;
-    form = {mode: 'week', act: 'change', x: inst};
+    pick = 0;
+    form = {mode: 'week', act: 'change', x: inst, only: true};
     haptic(); draw();
     setTimeout(() => $('edit').scrollIntoView({behavior: 'smooth', block: 'start'}), 50);
   }
