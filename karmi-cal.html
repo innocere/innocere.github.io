@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Karmi calendar</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:var(--tg-theme-bg-color,#fff);--text:var(--tg-theme-text-color,#111);--hint:var(--tg-theme-hint-color,#888);--link:var(--tg-theme-link-color,#2a7ae2);--sec:var(--tg-theme-secondary-bg-color,#f2f2f5);--green:#2e9e5b;--greenbg:#e3f5ea;--violet:#3C3489;--violetbg:#EEEDFE}
+*{box-sizing:border-box}
+body{max-width:520px;margin:0 auto;font:15px/1.4 -apple-system,system-ui,sans-serif;background:var(--bg);color:var(--text);padding:14px 14px 40px}
+h1{font-size:18px;margin:0 0 2px}
+.sub{color:var(--hint);font-size:13px;margin-bottom:12px}
+.cal{background:var(--sec);border-radius:14px;padding:10px}
+.calhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.calhead b{font-size:16px}
+.nav{border:none;background:none;font-size:22px;color:var(--link);padding:4px 12px}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+.dow{font-size:11px;color:var(--hint);padding:2px 0}
+.d{aspect-ratio:1;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:14px;background:var(--greenbg);color:var(--green);font-weight:600;user-select:none;gap:1px}
+.d i{font-style:normal;font-size:10px;font-weight:500;opacity:.85}
+.d.none{background:transparent;color:var(--hint);font-weight:400}
+.d.past{opacity:.4}
+.d.today{background:var(--green);color:#fff}
+.d.sel{outline:2px solid var(--green)}
+.sec{margin-top:16px}
+.sec h2{font-size:13px;color:var(--hint);text-transform:uppercase;letter-spacing:.03em;margin:0 0 6px;font-weight:600}
+.sh{display:flex;align-items:center;gap:10px;background:var(--sec);border-radius:12px;padding:11px 12px;margin-bottom:6px}
+.av{flex:none;width:32px;height:32px;border-radius:50%;background:var(--greenbg);color:var(--green);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px}
+.sh .t{flex:1;font-weight:600}
+.sh .s{display:block;font-weight:400;font-size:13px;color:var(--hint)}
+.pill{font-size:11px;padding:3px 8px;border-radius:8px;background:var(--violetbg);color:var(--violet)}
+.who{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.w{background:var(--sec);border-radius:10px;padding:8px 10px;font-size:14px;font-weight:600}
+.w span{display:block;font-size:12px;font-weight:400;color:var(--hint)}
+.err{color:#c0392b;padding:30px 0;text-align:center}
+</style>
+</head>
+<body>
+<h1>🧹 Karmi calendar</h1>
+<div class="sub" id="src"></div>
+<div class="cal">
+  <div class="calhead"><button class="nav" id="prev">‹</button><b id="month"></b><button class="nav" id="next">›</button></div>
+  <div class="grid" id="grid"></div>
+</div>
+<div class="sec"><h2 id="dayt"></h2><div id="list"></div></div>
+<div class="sec"><h2>Weekly shifts</h2><div class="who" id="who"></div></div>
+<script>
+const tg = window.Telegram && Telegram.WebApp;
+if (tg) { tg.ready(); tg.expand(); }
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+// ?z=<base64url raw-deflate JSON> {s: [[name, day "Mon", time, note, from "YYYY-MM-DD" or ""]], src: text}
+async function load(){
+  let b = (new URLSearchParams(location.search).get('z') || '').replace(/-/g,'+').replace(/_/g,'/');
+  while (b.length % 4) b += '=';
+  const bytes = Uint8Array.from(atob(b), c => c.charCodeAt(0));
+  const st = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return JSON.parse(await new Response(st).text());
+}
+const DAYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const pad = n => String(n).padStart(2,'0');
+const iso = d => d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const now = new Date(); const today = iso(now);
+let D, y = now.getFullYear(), m = now.getMonth(), sel = today;
+function shiftsOn(ds){
+  const dt = new Date(+ds.slice(0,4), +ds.slice(5,7)-1, +ds.slice(8,10));
+  return D.s.filter(s => s[1] === DAYS[dt.getDay()] && (!s[4] || ds >= s[4]));
+}
+function draw(){
+  $('month').textContent = new Date(y, m, 1).toLocaleDateString('en-CA', {month:'long', year:'numeric'});
+  const g = $('grid'); g.innerHTML = '';
+  'SMTWTFS'.split('').forEach(x => g.insertAdjacentHTML('beforeend', `<div class="dow">${x}</div>`));
+  for (let i = 0; i < new Date(y, m, 1).getDay(); i++) g.insertAdjacentHTML('beforeend', '<div></div>');
+  const n = new Date(y, m+1, 0).getDate();
+  for (let d = 1; d <= n; d++){
+    const ds = y+'-'+pad(m+1)+'-'+pad(d), s = shiftsOn(ds);
+    const e = document.createElement('div');
+    e.className = 'd' + (s.length ? '' : ' none') + (ds < today ? ' past' : '') + (ds === today ? ' today' : '') + (ds === sel ? ' sel' : '');
+    e.innerHTML = d + (s.length ? `<i>${s.map(x => esc(x[0][0])).join(' ')}</i>` : '');
+    e.onclick = () => { sel = ds; try{ tg && tg.HapticFeedback.selectionChanged(); }catch(_){} draw(); };
+    g.appendChild(e);
+  }
+  const dt = new Date(+sel.slice(0,4), +sel.slice(5,7)-1, +sel.slice(8,10));
+  $('dayt').textContent = dt.toLocaleDateString('en-CA', {weekday:'long', month:'long', day:'numeric'}) + (sel === today ? ' · today' : '');
+  const s = shiftsOn(sel);
+  $('list').innerHTML = s.length ? s.map(x => `<div class="sh"><div class="av">${esc(x[0][0])}</div><div class="t">${esc(x[0])}<span class="s">${esc(x[2])}</span></div>${x[3] ? `<span class="pill">${esc(x[3])}</span>` : ''}</div>`).join('')
+    : '<div class="sh"><div class="t" style="font-weight:400;color:var(--hint)">No karmi scheduled</div></div>';
+}
+$('prev').onclick = () => { if (--m < 0) { m = 11; y--; } draw(); };
+$('next').onclick = () => { if (++m > 11) { m = 0; y++; } draw(); };
+(async () => {
+  try { D = await load(); } catch(e) { document.body.innerHTML = '<div class="err">Couldn\'t open the calendar. Close this and try again.</div>'; return; }
+  $('src').textContent = D.src || '';
+  const by = {};
+  D.s.forEach(x => (by[x[0]] = by[x[0]] || []).push(x[1] + ' ' + x[2] + (x[4] && x[4] > today ? ' (from ' + x[4] + ')' : '')));
+  $('who').innerHTML = Object.entries(by).map(([k, v]) => `<div class="w">${esc(k)}<span>${v.map(esc).join('<br>')}</span></div>`).join('');
+  draw();
+})();
+</script>
+</body>
+</html>
