@@ -294,7 +294,7 @@ $('next').onclick = () => { if (++m > 11) { m = 0; y++; } draw(); };
         .forEach(x => (groups[x[2]] = groups[x[2]] || []).push([x[0], x[1] + ' · ' + x[3] + from(x)]));
       var keys = order.filter(d => groups[d]);
     }
-    $('who').innerHTML = keys.map(k => `<div class="w${groups[k].some(g => g[0] === hl) ? ' on' : ''}">${esc(sortBy === 'day' ? DAYN[k] : k)}${groups[k].map(([id, t]) => `<button class="wl${id === hl ? ' on' : ''}" data-sid="${esc(id)}">${esc(t)}<em>›</em></button>`).join('')}</div>`).join('') || '<div class="hint">No weekly shifts.</div>';
+    $('who').innerHTML = keys.map(k => `<div class="w${groups[k].some(g => g[0] === hl) ? ' on' : ''}">${esc(sortBy === 'day' ? DAYN[k] : k)}${groups[k].map(([id, t]) => `<button class="wl${id === hl ? ' on' : ''}" data-sid="${esc(id)}">${esc(t)}</button>`).join('')}</div>`).join('') || '<div class="hint">No weekly shifts.</div>';
     document.querySelectorAll('.wl').forEach(b => b.onclick = () => editWeekly(b.dataset.sid));
   }
   // tap a weekly shift: open "every week from now on" for its next date
