@@ -46,6 +46,8 @@ input,select{width:100%;padding:11px;border-radius:10px;border:none;background:v
 input[type=time],input[type=date],select{-webkit-appearance:none;appearance:none;min-height:46px;font-size:17px}
 .hint{font-size:13px;color:var(--hint);margin-top:8px}
 .add{width:100%;border:1.5px dashed var(--hint);background:none;color:var(--link);border-radius:12px;padding:10px;font-size:14px;font-weight:600}
+.wh{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}.wh h2{margin:0!important}
+.tog{display:flex;background:var(--sec);border-radius:9px;padding:2px}.tog button{border:none;background:none;color:var(--hint);font-size:13px;font-weight:600;padding:5px 10px;border-radius:7px}.tog button.on{background:var(--bg);color:var(--text)}
 .who{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .w{background:var(--sec);border-radius:10px;padding:8px 10px;font-size:14px;font-weight:600}
 .w span{display:block;font-size:12px;font-weight:400;color:var(--hint)}
@@ -62,7 +64,7 @@ input[type=time],input[type=date],select{-webkit-appearance:none;appearance:none
   <div class="grid" id="grid"></div>
 </div>
 <div class="sec"><h2 id="dayt"></h2><div id="list"></div><div id="edit"></div></div>
-<div class="sec" id="weekSec"><h2 id="weekT">Weekly shifts</h2><div class="who" id="who"></div></div>
+<div class="sec" id="weekSec"><div class="wh"><h2 id="weekT">Weekly shifts</h2><div class="tog" id="tog"><button data-v="day">By day</button><button data-v="name">By name</button></div></div><div class="who" id="who"></div></div>
 <div class="fb" id="fb"><button id="fbBtn"></button></div>
 <script>
 const tg = window.Telegram && Telegram.WebApp;
@@ -247,10 +249,27 @@ $('next').onclick = () => { if (++m > 11) { m = 0; y++; } draw(); };
   D.c = D.c || []; D.n = D.n || [];
   if (D.m === 'k'){ $('title').textContent = '🧹 My shifts'; $('src').textContent = 'Tap a shift to ask Olga for a change.'; $('weekT').textContent = 'My weekly shifts'; }
   else $('src').textContent = 'Tap a shift to move or change it.';
-  const by = {};
-  D.s.filter(x => (!x[6] || x[6] >= today) && (D.m !== 'k' || x[1] === D.me))
-     .forEach(x => (by[x[1]] = by[x[1]] || []).push(x[2] + ' ' + x[3] + (x[5] && x[5] > today ? ' (from ' + nice(x[5]) + ')' : '')));
-  $('who').innerHTML = Object.entries(by).map(([k, v]) => `<div class="w">${esc(k)}<span>${v.map(esc).join('<br>')}</span></div>`).join('') || '<div class="hint">No weekly shifts.</div>';
+  let sortBy = 'day';
+  try { sortBy = localStorage.getItem('kcalSort') || 'day'; } catch(_){}
+  const live = D.s.filter(x => (!x[6] || x[6] >= today) && (D.m !== 'k' || x[1] === D.me));
+  const from = x => (x[5] && x[5] > today ? ' (from ' + nice(x[5]) + ')' : '');
+  const order = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+  function drawWeek(){
+    document.querySelectorAll('#tog button').forEach(b => b.classList.toggle('on', b.dataset.v === sortBy));
+    const groups = {};
+    if (sortBy === 'name'){
+      [...live].sort((a, b) => order.indexOf(a[2]) - order.indexOf(b[2]))
+        .forEach(x => (groups[x[1]] = groups[x[1]] || []).push(x[2] + ' ' + x[3] + from(x)));
+      var keys = Object.keys(groups).sort();
+    } else {
+      [...live].sort((a, b) => parseRange(a[3])[0].localeCompare(parseRange(b[3])[0]))
+        .forEach(x => (groups[x[2]] = groups[x[2]] || []).push(x[1] + ' · ' + x[3] + from(x)));
+      var keys = order.filter(d => groups[d]);
+    }
+    $('who').innerHTML = keys.map(k => `<div class="w">${esc(sortBy === 'day' ? DAYN[k] : k)}<span>${groups[k].map(esc).join('<br>')}</span></div>`).join('') || '<div class="hint">No weekly shifts.</div>';
+  }
+  document.querySelectorAll('#tog button').forEach(b => b.onclick = () => { sortBy = b.dataset.v; try { localStorage.setItem('kcalSort', sortBy); } catch(_){} haptic(); drawWeek(); });
+  drawWeek();
   draw();
 })();
 </script>
