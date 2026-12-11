@@ -52,6 +52,7 @@ input[type=time],input[type=date],select{-webkit-appearance:none;appearance:none
 .who{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .w{background:var(--sec);border-radius:10px;padding:8px 10px;font-size:14px;font-weight:600}
 .w span{display:block;font-size:12px;font-weight:400;color:var(--hint)}
+.wl{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;border:none;background:none;color:var(--hint);font-size:12px;padding:5px 0 0;gap:6px}.wl em{font-style:normal;color:var(--link);font-size:15px}
 .fb{display:none;position:fixed;left:0;right:0;bottom:0;padding:12px 14px;background:var(--bg)}
 .fb button{width:100%;padding:14px;border:none;border-radius:12px;background:var(--btn);color:var(--btntext);font-size:16px;font-weight:600}
 .err{color:#c0392b;padding:30px 0;text-align:center}
@@ -266,14 +267,30 @@ $('next').onclick = () => { if (++m > 11) { m = 0; y++; } draw(); };
     const groups = {};
     if (sortBy === 'name'){
       [...live].sort((a, b) => order.indexOf(a[2]) - order.indexOf(b[2]))
-        .forEach(x => (groups[x[1]] = groups[x[1]] || []).push(x[2] + ' ' + x[3] + from(x)));
+        .forEach(x => (groups[x[1]] = groups[x[1]] || []).push([x[0], x[2] + ' ' + x[3] + from(x)]));
       var keys = Object.keys(groups).sort();
     } else {
       [...live].sort((a, b) => parseRange(a[3])[0].localeCompare(parseRange(b[3])[0]))
-        .forEach(x => (groups[x[2]] = groups[x[2]] || []).push(x[1] + ' · ' + x[3] + from(x)));
+        .forEach(x => (groups[x[2]] = groups[x[2]] || []).push([x[0], x[1] + ' · ' + x[3] + from(x)]));
       var keys = order.filter(d => groups[d]);
     }
-    $('who').innerHTML = keys.map(k => `<div class="w">${esc(sortBy === 'day' ? DAYN[k] : k)}<span>${groups[k].map(esc).join('<br>')}</span></div>`).join('') || '<div class="hint">No weekly shifts.</div>';
+    $('who').innerHTML = keys.map(k => `<div class="w">${esc(sortBy === 'day' ? DAYN[k] : k)}${groups[k].map(([id, t]) => `<button class="wl" data-sid="${esc(id)}">${esc(t)}<em>›</em></button>`).join('')}</div>`).join('') || '<div class="hint">No weekly shifts.</div>';
+    document.querySelectorAll('.wl').forEach(b => b.onclick = () => editWeekly(b.dataset.sid));
+  }
+  // tap a weekly shift: open "every week from now on" for its next date
+  function editWeekly(sid){
+    const base = D.s.find(x => x[0] === sid); if (!base) return;
+    let d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const start = base[5] && base[5] > today ? asDate(base[5]) : d;
+    d = new Date(start);
+    for (let i = 0; i < 7 && DAYS[d.getDay()] !== base[2]; i++) d.setDate(d.getDate() + 1);
+    sel = iso(d); y = d.getFullYear(); m = d.getMonth(); pick = null;
+    const list = shiftsOn(sel), pi = list.findIndex(o => o.sid === sid);
+    const inst = pi >= 0 ? list[pi] : {sid, name: base[1], time: base[3], note: base[4], date: sel, tag: ''};
+    if (pi >= 0) pick = pi;
+    form = {mode: 'week', act: 'change', x: inst};
+    haptic(); draw();
+    setTimeout(() => $('edit').scrollIntoView({behavior: 'smooth', block: 'start'}), 50);
   }
   document.querySelectorAll('#tog button').forEach(b => b.onclick = () => { sortBy = b.dataset.v; try { localStorage.setItem('kcalSort', sortBy); } catch(_){} haptic(); drawWeek(); });
   drawWeek();
