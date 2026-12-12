@@ -78,6 +78,8 @@ input[type=time],input[type=date],select{-webkit-appearance:none;appearance:none
 .vt td{padding:6px 2px;border-top:1px solid var(--sec)}
 .vt td:last-child{text-align:right;white-space:nowrap}
 .vt .dt{color:var(--hint);white-space:nowrap;padding-right:8px}
+.vt td{vertical-align:top}
+.vt .pl{display:block;color:var(--hint);font-size:12px;font-weight:400;margin-top:1px}
 .ok{color:var(--green);font-weight:600}.short{color:var(--red);font-weight:600}.unk{color:var(--hint)}
 .demo{font-size:11px;color:var(--amber);background:var(--amberbg);border-radius:8px;padding:4px 8px;margin-bottom:8px;display:inline-block}
 .wflag{font-size:12px;margin-left:4px}
@@ -266,7 +268,8 @@ function demoHist(names){
       const d = new Date(now); d.setDate(d.getDate() - ((d.getDay() - wd + 7) % 7 || 7) - 7 * w);
       const u = rnd(7) === 0, mins = Math.round(agreed * (0.7 + rnd(40) / 100)), sh = toM(a) - 5 + rnd(15);
       const t = x => { const h = Math.floor(x / 60), mi = x % 60; return (h % 12 || 12) + ':' + pad(mi) + (h < 12 ? ' am' : ' pm'); };
-      v.push(u ? [iso(d), '', '', 0, 'unk', 'Olga closed'] : [iso(d), t(sh), t(sh + mins), mins, mins >= agreed - 10 ? 'ok' : 'short', '']);
+      const plan = fmtRange(a, b);
+      v.push(u ? [iso(d), '', '', 0, 'unk', 'Olga closed', plan] : [iso(d), t(sh), t(sh + mins), mins, mins >= agreed - 10 ? 'ok' : 'short', '', plan]);
     }
     const c = v.filter(x => x[4] !== 'unk');
     out[n] = {agreed, total: v.length, counted: c.length, short: c.filter(x => x[4] === 'short').length, unk: v.length - c.length,
@@ -278,9 +281,11 @@ function histHtml(name){
   const H = D.h && D.h[name]; if (!H) return '';
   const last = H.v.find(x => x[4] !== 'unk');
   const sum = H.counted ? `avg ${hm(H.avg)}${H.short ? ' · ' + H.short + ' short ⚠️' : ''}` : 'no visits yet';
+  // each visit: actual time on the first line, the planned shift in grey under it (x[6], when the bot sends it)
+  const plan = x => x[6] ? `<span class="pl">plan ${esc(x[6])}</span>` : '', of = `<span class="pl">of ${hm(H.agreed)}</span>`;
   const rows = H.v.slice(0, 6).map(x => x[4] === 'unk'
-    ? `<tr><td class="dt">${esc(nice(x[0]))}</td><td class="unk">can't tell${x[5] ? ' (' + esc(x[5]) + ')' : ''}</td><td class="unk">❔</td></tr>`
-    : `<tr><td class="dt">${esc(nice(x[0]))}</td><td>${esc(x[1])} → ${esc(x[2])}</td><td class="${x[4]}">${hm(x[3])} ${x[4] === 'ok' ? '✓' : '⚠️'}</td></tr>`).join('');
+    ? `<tr><td class="dt">${esc(nice(x[0]))}</td><td><span class="unk">can't tell${x[5] ? ' (' + esc(x[5]) + ')' : ''}</span>${plan(x)}</td><td class="unk">❔${of}</td></tr>`
+    : `<tr><td class="dt">${esc(nice(x[0]))}</td><td>${esc(x[1])} → ${esc(x[2])}${plan(x)}</td><td class="${x[4]}">${hm(x[3])} ${x[4] === 'ok' ? '✓' : '⚠️'}${of}</td></tr>`).join('');
   return `<details class="hist" id="hist"${histOpen ? ' open' : ''}><summary><span class="ar">›</span><b>History</b><span class="hs">${sum}</span></summary><div class="hb">
     ${histDemo ? '<div class="demo">Sample numbers — real ones once the alarm emails are connected</div>' : ''}
     <div class="stats">
