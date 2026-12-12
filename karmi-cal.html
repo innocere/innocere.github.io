@@ -83,6 +83,13 @@ input[type=time],input[type=date],select{-webkit-appearance:none;appearance:none
 .ok{color:var(--green);font-weight:600}.short{color:var(--red);font-weight:600}.unk{color:var(--hint)}
 .demo{font-size:11px;color:var(--amber);background:var(--amberbg);border-radius:8px;padding:4px 8px;margin-bottom:8px;display:inline-block}
 .wflag{font-size:12px;margin-left:4px}
+.hero{background:var(--greenbg);border-radius:14px;padding:14px;margin-bottom:12px}
+.hero .hd{font-size:13px;color:var(--green);font-weight:600;text-transform:uppercase;letter-spacing:.03em}
+.hero .ht{font-size:18px;font-weight:700;margin:4px 0 12px}
+.hero .hn{font-size:14px;color:var(--hint);margin:4px 0 10px}
+.big{display:block;width:100%;border:none;border-radius:12px;background:var(--green);color:#fff;font-size:17px;font-weight:700;padding:15px}
+.big.sm{background:var(--bg);color:var(--green);font-size:15px;padding:11px}
+.seeas{display:flex;align-items:center;gap:8px;margin:-4px 0 12px;font-size:13px;color:var(--hint)}.seeas select{flex:1;min-height:38px;font-size:15px;padding:6px 10px;background:var(--sec)}
 .st.wide{grid-column:1/-1}
 .ck{display:inline-block;margin-top:4px;border:none;background:var(--sec);color:var(--link);font-size:12px;font-weight:600;border-radius:8px;padding:3px 8px}
 .ck em{font-style:normal;margin-left:2px}
@@ -102,6 +109,7 @@ input[type=time],input[type=date],select{-webkit-appearance:none;appearance:none
 <body>
 <h1 id="title">🧹 Karmi calendar</h1>
 <div class="sub" id="src"></div>
+<div id="today"></div>
 <div class="cal">
   <div class="calhead"><button class="nav" id="prev">‹</button><b id="month"></b><button class="nav" id="next">›</button></div>
   <div class="grid" id="grid"></div>
@@ -132,7 +140,7 @@ const iso = d => d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const asDate = ds => new Date(+ds.slice(0,4), +ds.slice(5,7)-1, +ds.slice(8,10));
 const nice = ds => asDate(ds).toLocaleDateString('en-CA', {weekday:'short', month:'short', day:'numeric'});
 const now = new Date(); const today = iso(now);
-let D, y = now.getFullYear(), m = now.getMonth(), sel = today, pick = null, form = null;
+let preview = false, D, y = now.getFullYear(), m = now.getMonth(), sel = today, pick = null, form = null;
 const haptic = () => { try{ tg && tg.HapticFeedback.selectionChanged(); }catch(_){} };
 
 function shiftsOn(ds){
@@ -369,8 +377,8 @@ function payload(){
   return p;
 }
 function button(){
-  const label = !form ? '' : (D.m === 'k' ? 'Send to Olga for approval' : 'Save change');
-  const ok = form && payload();
+  const label = !form ? '' : preview ? 'Preview only — nothing is sent' : (D.m === 'k' ? 'Send to Olga for approval' : 'Save change');
+  const ok = form && !preview && payload();
   if (inTg && tg.MainButton){
     if (form){ tg.MainButton.setText(label); tg.MainButton.show(); ok ? tg.MainButton.enable() : tg.MainButton.disable(); } else tg.MainButton.hide();
   } else { $('fb').style.display = form ? 'block' : 'none'; $('fbBtn').textContent = label; $('fbBtn').disabled = !ok; }
@@ -391,6 +399,7 @@ function describe(p){
   return 'Save this change?';
 }
 function send(){
+  if (preview) return;
   const p = payload(); if (!p) return;
   const q = (D.m === 'k' ? 'Ask Olga: ' : '') + describe(p);
   const go = () => inTg && tg.sendData(JSON.stringify(p));
@@ -400,18 +409,41 @@ function send(){
 if (tg && tg.MainButton) tg.MainButton.onClick(send);
 $('fbBtn').onclick = send;
 let drawWeekRef = null;
-function draw(){ drawCal(); drawDay(); if (drawWeekRef) drawWeekRef(); }
+// karmis (and the preview): today's shift and one big button to their checklist
+function drawToday(){
+  const el = $('today'); if (D.m !== 'k'){ el.innerHTML = ''; return; }
+  const mine = shiftsOn(today);
+  let next = null;
+  for (let i = 1; i <= 21 && !next; i++){ const d = asDate(today); d.setDate(d.getDate() + i); const l = shiftsOn(iso(d)); if (l.length) next = {ds: iso(d), x: l[0]}; }
+  el.innerHTML = `<div class="hero"><div class="hd">Today · ${esc(nice(today))}</div>` + (mine.length
+    ? `<div class="ht">Your shift ${esc(mine.map(x => x.time).join(', '))}</div><button class="big" id="ckGo">📋 Fill in your checklist</button>`
+    : `<div class="hn">No shift today${next ? ` · next: ${esc(nice(next.ds))}, ${esc(next.x.time)}` : ''}</div><button class="big sm" id="ckGo">📋 Open my checklist anyway</button>`) + '</div>';
+  $('ckGo').onclick = () => {
+    haptic();
+    if (D.ck) location.href = D.ck;
+    else if (inTg && tg.showAlert) tg.showAlert('This opens the karmi\'s checklist for today.');
+    else alert('This opens the karmi\'s checklist for today.');
+  };
+}
+function draw(){ drawToday(); drawCal(); drawDay(); if (drawWeekRef) drawWeekRef(); }
 $('prev').onclick = () => { if (--m < 0) { m = 11; y--; } draw(); };
 $('next').onclick = () => { if (++m > 11) { m = 0; y++; } draw(); };
 (async () => {
   try { D = await load(); } catch(e) { document.body.innerHTML = '<div class="err">Couldn\'t open the calendar. Close this and try again.</div>'; return; }
   D.c = D.c || []; D.n = D.n || [];
+  // "My karmi shift" (Firas and Olga): the karmi's own view, picking which karmi to look as; nothing is sent
+  if (D.m === 'p'){
+    preview = true; D.m = 'k';
+    const names = [...new Set(D.s.filter(x => !x[6] || x[6] >= today).map(x => x[1]))].sort();
+    if (!names.includes(D.me)) D.me = names[0] || '';
+    $('src').insertAdjacentHTML('afterend', `<div class="seeas"><span>Seeing what a karmi sees:</span><select id="seeAs">${opts(names, D.me)}</select></div>`);
+  }
   if (D.m === 'a' && !D.h){ D.h = demoHist([...new Set(D.n.concat(D.s.map(x => x[1])))]); histDemo = true; }
-  if (D.m === 'k'){ $('title').textContent = '🧹 My shifts'; $('src').textContent = 'Tap a shift to ask Olga for a change.'; }
+  if (D.m === 'k'){ $('title').textContent = preview ? '🧹 My shifts (preview)' : '🧹 My shifts'; $('src').textContent = 'Tap a shift to ask Olga for a change.'; }
   else $('src').style.display = 'none';
   let sortBy = 'day';
   try { sortBy = localStorage.getItem('kcalSort') || 'day'; } catch(_){}
-  const live = D.s.filter(x => (!x[6] || x[6] >= today) && (D.m !== 'k' || x[1] === D.me));
+  let live = D.s.filter(x => (!x[6] || x[6] >= today) && (D.m !== 'k' || x[1] === D.me));
   const from = x => (x[5] && x[5] > today ? ' (from ' + nice(x[5]) + ')' : '');
   const order = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
   // shifts with a short visit in the last 4 weeks get a ⚠️ on their line
@@ -488,6 +520,7 @@ $('next').onclick = () => { if (++m > 11) { m = 0; y++; } draw(); };
   }
   document.querySelectorAll('#tog button').forEach(b => b.onclick = () => { sortBy = b.dataset.v; try { localStorage.setItem('kcalSort', sortBy); } catch(_){} haptic(); drawWeek(); });
   document.querySelectorAll('#scope button').forEach(b => b.onclick = () => { scope = b.dataset.v; haptic(); drawWeek(); });
+  if ($('seeAs')) $('seeAs').onchange = () => { D.me = $('seeAs').value; live = D.s.filter(x => (!x[6] || x[6] >= today) && x[1] === D.me); form = null; pick = null; haptic(); draw(); };
   drawWeekRef = drawWeek;
   drawWeek();
   draw();
