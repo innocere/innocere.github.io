@@ -83,6 +83,13 @@ input[type=time],input[type=date],select{-webkit-appearance:none;appearance:none
 .ok{color:var(--green);font-weight:600}.short{color:var(--red);font-weight:600}.unk{color:var(--hint)}
 .demo{font-size:11px;color:var(--amber);background:var(--amberbg);border-radius:8px;padding:4px 8px;margin-bottom:8px;display:inline-block}
 .wflag{font-size:12px;margin-left:4px}
+.chg1{display:flex;justify-content:space-between;width:100%;margin-top:10px;border:none;background:none;color:var(--green);font-size:14px;font-weight:600;padding:4px 2px}.chg1 em,.up em{font-style:normal}
+.chg1.on{text-decoration:underline}
+.up{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;border:none;background:var(--sec);color:var(--text);border-radius:12px;padding:12px;margin-bottom:6px;font-size:15px;gap:8px}
+.up em{color:var(--link);font-size:14px;white-space:nowrap}.up.on{outline:2px solid var(--link)}
+.hero .edit{background:var(--bg)}
+.up + .edit{margin:-2px 0 10px}
+.tg2{font-size:11px;padding:1px 6px;border-radius:6px;background:var(--amberbg);color:var(--amber)}
 .calt{display:block;width:100%;text-align:left;border:none;background:var(--sec);color:var(--link);font-size:15px;font-weight:600;border-radius:12px;padding:12px 14px;margin-bottom:6px}.calt em{font-style:normal;float:right}
 .hero{background:var(--greenbg);border-radius:14px;padding:14px;margin-bottom:12px}
 .hero .hd{font-size:13px;color:var(--green);font-weight:600;text-transform:uppercase;letter-spacing:.03em}
@@ -116,7 +123,7 @@ input[type=time],input[type=date],select{-webkit-appearance:none;appearance:none
   <div class="calhead"><button class="nav" id="prev">‹</button><b id="month"></b><button class="nav" id="next">›</button></div>
   <div class="grid" id="grid"></div>
 </div>
-<div class="sec"><div class="wh"><h2 id="dayt"></h2><button class="addp" id="addBtn" style="display:none"><b>+</b> Add shift</button></div><div id="list"></div><div id="edit"></div></div>
+<div class="sec" id="daySec"><div class="wh"><h2 id="dayt"></h2><button class="addp" id="addBtn" style="display:none"><b>+</b> Add shift</button></div><div id="list"></div><div id="edit"></div></div>
 <div class="sec" id="weekSec"><div class="wh"><div class="tog" id="scope"><button data-v="this">This week</button><button data-v="reg">Regular</button></div><div class="tog" id="tog"><button data-v="day">By day</button><button data-v="name">By name</button></div></div><h2 id="weekT" class="wsub"></h2><div class="who" id="who"></div></div>
 <div class="fb" id="fb"><button id="fbBtn"></button></div>
 <script>
@@ -417,21 +424,45 @@ function send(){
 if (tg && tg.MainButton) tg.MainButton.onClick(send);
 $('fbBtn').onclick = send;
 let drawWeekRef = null;
-// karmis (and the preview): today's shift and one big button to their checklist
+// karmis (and the preview): today's card (checklist + change), then their next shifts, each one tap to change.
+// The calendar stays folded; the change form opens right under the shift that was tapped.
+let calOpen = false;
+function openShift(ds, sid){
+  sel = ds; const d = asDate(ds); y = d.getFullYear(); m = d.getMonth();
+  const list = shiftsOn(ds), i = list.findIndex(o => o.sid === sid);
+  if (i < 0) return;
+  pick = i; form = {mode: 'day', act: 'cancel', x: list[i]};
+  haptic(); draw();
+  setTimeout(() => $('edit').scrollIntoView({behavior: 'smooth', block: 'nearest'}), 60);
+}
 function drawToday(){
   const el = $('today'); if (D.m !== 'k'){ el.innerHTML = ''; return; }
-  const mine = shiftsOn(today);
-  let next = null;
-  for (let i = 1; i <= 21 && !next; i++){ const d = asDate(today); d.setDate(d.getDate() + i); const l = shiftsOn(iso(d)); if (l.length) next = {ds: iso(d), x: l[0]}; }
-  el.innerHTML = `<div class="hero"><div class="hd">Today · ${esc(nice(today))}</div>` + (mine.length
-    ? `<div class="ht">Your shift ${esc(mine.map(x => x.time).join(', '))}</div><button class="big" id="ckGo">📋 Fill in your checklist</button>`
-    : `<div class="hn">No shift today${next ? ` · next: ${esc(nice(next.ds))}, ${esc(next.x.time)}` : ''}</div><button class="big sm" id="ckGo">📋 Open my checklist anyway</button>`) + '</div>';
+  if ($('edit').parentNode !== $('daySec')) $('daySec').appendChild($('edit'));   // take the form back before redrawing
+  const mine = shiftsOn(today), up = [];
+  for (let i = 1; i <= 28 && up.length < 6; i++){ const d = asDate(today); d.setDate(d.getDate() + i); shiftsOn(iso(d)).forEach(x => up.push({ds: iso(d), x})); }
+  const on = (ds, sid) => form && form.x && sel === ds && form.x.sid === sid;
+  let h = `<div class="hero"><div class="hd">Today · ${esc(nice(today))}</div>` + (mine.length
+    ? `<div class="ht">Your shift ${esc(mine.map(x => x.time).join(', '))}</div><button class="big" id="ckGo">📋 Fill in your checklist</button>` +
+      mine.map(x => `<button class="chg1${on(today, x.sid) ? ' on' : ''}" data-ds="${today}" data-sid="${esc(x.sid)}">Can't make it or need to change it? <em>›</em></button>`).join('')
+    : `<div class="hn">No shift today</div><button class="big sm" id="ckGo">📋 Open my checklist anyway</button>`) + '</div>';
+  h += `<div class="lbl" style="margin:4px 0 6px">My next shifts</div>` + (up.length ? up.map(({ds, x}) =>
+    `<button class="up${on(ds, x.sid) ? ' on' : ''}" data-ds="${ds}" data-sid="${esc(x.sid)}"><span><b>${esc(nice(ds))}</b> · ${esc(x.time)}${x.tag ? ` <span class="tg2">${esc(x.tag)}</span>` : ''}</span><em>Change ›</em></button>`).join('')
+    : '<div class="hint" style="margin:0 0 8px">No shifts in the next 4 weeks.</div>');
+  el.innerHTML = h;
   $('ckGo').onclick = () => {
     haptic();
     if (D.ck) location.href = D.ck;
     else if (inTg && tg.showAlert) tg.showAlert('This opens the karmi\'s checklist for today.');
     else alert('This opens the karmi\'s checklist for today.');
   };
+  el.querySelectorAll('[data-sid]').forEach(b => b.onclick = () => (form && form.x && sel === b.dataset.ds && form.x.sid === b.dataset.sid)
+    ? (form = null, pick = null, haptic(), draw()) : openShift(b.dataset.ds, b.dataset.sid));
+  // a change from the card or the list opens right under the tapped shift; the day section is only for the calendar
+  const hit = !calOpen && form && el.querySelector('[data-sid].on');
+  if (hit) hit.insertAdjacentElement('afterend', $('edit'));
+  $('daySec').style.display = calOpen ? '' : 'none';
+  $('calBox').style.display = calOpen ? '' : 'none';
+  $('calT').innerHTML = (calOpen ? '📅 Hide calendar' : '📅 Pick another date in the calendar') + ` <em>${calOpen ? '▾' : '›'}</em>`;
 }
 function draw(){ drawToday(); drawCal(); drawDay(); if (drawWeekRef) drawWeekRef(); }
 $('prev').onclick = () => { if (--m < 0) { m = 11; y--; } draw(); };
@@ -451,15 +482,15 @@ $('next').onclick = () => { if (++m > 11) { m = 0; y++; } draw(); };
     $('src').insertAdjacentHTML('afterend', `<div class="seeas">Preview: what ${esc(D.me)} would see as a karmi${D.s.some(x => x[0] === 'P1') ? ' (sample shifts)' : ''}</div>`);
   }
   if (D.m === 'a' && !D.h){ D.h = demoHist([...new Set(D.n.concat(D.s.map(x => x[1])))]); histDemo = true; }
-  if (D.m === 'k'){ $('title').textContent = preview ? '🧹 My shifts (preview)' : '🧹 My shifts'; $('src').textContent = 'Tap a shift to ask Olga for a change.'; }
+  if (D.m === 'k'){ $('title').textContent = preview ? '🧹 My shifts (preview)' : '🧹 My shifts'; $('src').textContent = 'Tap a shift to change it. Olga approves changes.'; }
   else $('src').style.display = 'none';
   let sortBy = 'day';
   try { sortBy = localStorage.getItem('kcalSort') || 'day'; } catch(_){}
   if (D.m === 'k'){ sortBy = 'day'; $('tog').style.display = 'none'; }
-  if (D.m === 'k'){   // karmis: the calendar starts folded (today's card already shows their shift)
-    let open = false; const t = () => { $('calBox').style.display = open ? '' : 'none'; $('calT').innerHTML = (open ? '📅 Hide calendar' : '📅 Show calendar') + ` <em>${open ? '▾' : '›'}</em>`; };
-    $('calT').style.display = 'block'; $('calT').onclick = () => { open = !open; haptic(); t(); }; t();
-  }   // one karmi: no need to group by name
+  if (D.m === 'k'){   // karmis: folded calendar, no weekly section (their next shifts are listed at the top)
+    $('calT').style.display = 'block'; $('calT').onclick = () => { calOpen = !calOpen; haptic(); draw(); };
+    $('weekSec').style.display = 'none';
+  }
   let live = D.s.filter(x => (!x[6] || x[6] >= today) && (D.m !== 'k' || x[1] === D.me));
   const from = x => (x[5] && x[5] > today ? ' (from ' + nice(x[5]) + ')' : '');
   const order = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
