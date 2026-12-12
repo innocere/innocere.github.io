@@ -447,6 +447,7 @@ $('next').onclick = () => { if (++m > 11) { m = 0; y++; } draw(); };
   else $('src').style.display = 'none';
   let sortBy = 'day';
   try { sortBy = localStorage.getItem('kcalSort') || 'day'; } catch(_){}
+  if (D.m === 'k'){ sortBy = 'day'; $('tog').style.display = 'none'; }   // one karmi: no need to group by name
   let live = D.s.filter(x => (!x[6] || x[6] >= today) && (D.m !== 'k' || x[1] === D.me));
   const from = x => (x[5] && x[5] > today ? ' (from ' + nice(x[5]) + ')' : '');
   const order = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
