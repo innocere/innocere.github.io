@@ -61,6 +61,26 @@ input[type=time],input[type=date],select{-webkit-appearance:none;appearance:none
 .fb{display:none;position:fixed;left:0;right:0;bottom:0;padding:12px 14px;background:var(--bg)}
 .fb button{width:100%;padding:14px;border:none;border-radius:12px;background:var(--btn);color:var(--btntext);font-size:16px;font-weight:600}
 .err{color:#c0392b;padding:30px 0;text-align:center}
+.hist{margin-top:12px;background:var(--bg);border-radius:12px;overflow:hidden}
+.hist summary{list-style:none;display:flex;align-items:center;gap:8px;padding:11px 12px;font-size:14px;cursor:pointer}
+.hist summary::-webkit-details-marker{display:none}
+.hist summary .ar{color:var(--hint);transition:transform .15s}
+.hist[open] summary .ar{transform:rotate(90deg)}
+.hist summary b{font-weight:600}
+.hist summary .hs{flex:1;color:var(--hint);font-size:13px;text-align:right}
+.hb{padding:0 12px 12px}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}
+.st{background:var(--sec);border-radius:10px;padding:8px 10px}
+.st span{display:block;font-size:11px;color:var(--hint);text-transform:uppercase;letter-spacing:.03em}
+.st b{font-size:17px}
+.st.warn b{color:var(--red)}
+.vt{width:100%;border-collapse:collapse;font-size:13px}
+.vt td{padding:6px 2px;border-top:1px solid var(--sec)}
+.vt td:last-child{text-align:right;white-space:nowrap}
+.vt .dt{color:var(--hint);white-space:nowrap;padding-right:8px}
+.ok{color:var(--green);font-weight:600}.short{color:var(--red);font-weight:600}.unk{color:var(--hint)}
+.demo{font-size:11px;color:var(--amber);background:var(--amberbg);border-radius:8px;padding:4px 8px;margin-bottom:8px;display:inline-block}
+.wflag{font-size:12px;margin-left:4px}
 </style>
 </head>
 <body>
@@ -210,12 +230,13 @@ function drawEdit(){
       h += `<div class="lbl">New day and time</div>${timeRow(x.time, `<div><div class="mini">Every</div><select id="fDay">${opts(Object.keys(DAYN), form.day || wd)}</select></div>`)}`;
     if (form.mode === 'week') h += `<div class="hint">Starts ${esc(nice(sel))}. Earlier weeks stay as they were.</div>`;
   }
-  if (!isK && x && form.mode !== 'add' && form.mode !== 'leave') h += `<button class="leave" id="leaveBtn">${esc(x.name)} no longer works here…</button>`;
+  if (!isK && x && form.mode !== 'add' && form.mode !== 'leave') h += `<button class="leave" id="leaveBtn">${esc(x.name)} no longer works here…</button>` + histHtml(x.name);
   if (isK) h += `<div class="lbl">Note for Olga</div><input id="fWhy" placeholder="I have an exam that day" value="${esc(form.why||'')}">`;
   h += '</div>';
   el.innerHTML = h;
   el.querySelectorAll('.seg').forEach(sg => sg.querySelectorAll('button').forEach(b => b.onclick = () => { read(); form[sg.dataset.k] = b.dataset.v; haptic(); drawEdit(); }));
   el.querySelectorAll('input,select').forEach(i => i.oninput = () => { read(); button(); });
+  if ($('hist')) $('hist').ontoggle = () => { histOpen = $('hist').open; haptic(); };
   if ($('closeAdd')) $('closeAdd').onclick = () => { form = null; haptic(); draw(); };
   if ($('leaveBtn')) $('leaveBtn').onclick = () => {
     const n = x.name, openForm = () => { form = {mode: 'leave', name: n, date: today}; pick = null; haptic(); draw(); setTimeout(() => $('edit').scrollIntoView({behavior: 'smooth', block: 'start'}), 50); };
@@ -228,6 +249,49 @@ function drawEdit(){
   };
   if (form.mode === 'add' && $('fDate')) $('fDate').onchange = () => { read(); if (form.date) { sel = form.date; } drawEdit(); };
   button();
+}
+// Alarm history per karmi (Firas/Olga only). D.h = {name: {avg, agreed, counted, total, short, unk,
+//   v: [[date, "in", "out", minutes, "ok"|"short"|"unk", note]]}}  (minutes; times as "10:28 am")
+// Until the bot sends real numbers, sample ones are shown with a "sample" tag.
+let histOpen = false, histDemo = false;
+const hm = n => n < 60 ? n + ' min' : Math.floor(n / 60) + ' h ' + pad(n % 60);
+function demoHist(names){
+  const out = {}, seed = s => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 997, 7);
+  names.forEach(n => {
+    let r = seed(n); const rnd = k => (r = (r * 73 + 41) % 997) % k;
+    const sh0 = D.s.find(x => x[1] === n), wd = sh0 ? DAYS.indexOf(sh0[2]) : 2;
+    const [a, b] = parseRange(sh0 ? sh0[3] : ''), toM = s => +s.slice(0, 2) * 60 + +s.slice(3, 5);
+    const win = /(\d+)\s*h/.exec(sh0 ? sh0[4] : ''), agreed = win ? +win[1] * 60 : Math.max(30, toM(b) - toM(a)), v = [];
+    for (let w = 0; w < 6; w++){
+      const d = new Date(now); d.setDate(d.getDate() - ((d.getDay() - wd + 7) % 7 || 7) - 7 * w);
+      const u = rnd(7) === 0, mins = Math.round(agreed * (0.7 + rnd(40) / 100)), sh = toM(a) - 5 + rnd(15);
+      const t = x => { const h = Math.floor(x / 60), mi = x % 60; return (h % 12 || 12) + ':' + pad(mi) + (h < 12 ? ' am' : ' pm'); };
+      v.push(u ? [iso(d), '', '', 0, 'unk', 'Olga closed'] : [iso(d), t(sh), t(sh + mins), mins, mins >= agreed - 10 ? 'ok' : 'short', '']);
+    }
+    const c = v.filter(x => x[4] !== 'unk');
+    out[n] = {agreed, total: v.length, counted: c.length, short: c.filter(x => x[4] === 'short').length, unk: v.length - c.length,
+              avg: c.length ? Math.round(c.reduce((a, x) => a + x[3], 0) / c.length) : 0, v};
+  });
+  return out;
+}
+function histHtml(name){
+  const H = D.h && D.h[name]; if (!H) return '';
+  const last = H.v.find(x => x[4] !== 'unk');
+  const sum = H.counted ? `avg ${hm(H.avg)}${H.short ? ' · ' + H.short + ' short ⚠️' : ''}` : 'no visits yet';
+  const rows = H.v.slice(0, 6).map(x => x[4] === 'unk'
+    ? `<tr><td class="dt">${esc(nice(x[0]))}</td><td class="unk">can't tell${x[5] ? ' (' + esc(x[5]) + ')' : ''}</td><td class="unk">❔</td></tr>`
+    : `<tr><td class="dt">${esc(nice(x[0]))}</td><td>${esc(x[1])} → ${esc(x[2])}</td><td class="${x[4]}">${hm(x[3])} ${x[4] === 'ok' ? '✓' : '⚠️'}</td></tr>`).join('');
+  return `<details class="hist" id="hist"${histOpen ? ' open' : ''}><summary><span class="ar">›</span><b>History</b><span class="hs">${sum}</span></summary><div class="hb">
+    ${histDemo ? '<div class="demo">Sample numbers — real ones once the alarm emails are connected</div>' : ''}
+    <div class="stats">
+      <div class="st"><span>Avg on site</span><b>${H.counted ? hm(H.avg) : '–'}</b></div>
+      <div class="st"><span>Agreed</span><b>${hm(H.agreed)}</b></div>
+      <div class="st${H.short ? ' warn' : ''}"><span>Short</span><b>${H.short} of ${H.counted}</b></div>
+      <div class="st"><span>Can't tell</span><b>${H.unk}</b></div>
+    </div>
+    <div class="lbl" style="margin-top:0">Last visits</div>
+    <table class="vt">${rows}</table>
+  </div></details>`;
 }
 function read(){
   if (!form) return;
@@ -298,6 +362,7 @@ $('next').onclick = () => { if (++m > 11) { m = 0; y++; } draw(); };
 (async () => {
   try { D = await load(); } catch(e) { document.body.innerHTML = '<div class="err">Couldn\'t open the calendar. Close this and try again.</div>'; return; }
   D.c = D.c || []; D.n = D.n || [];
+  if (D.m === 'a' && !D.h){ D.h = demoHist([...new Set(D.n.concat(D.s.map(x => x[1])))]); histDemo = true; }
   if (D.m === 'k'){ $('title').textContent = '🧹 My shifts'; $('src').textContent = 'Tap a shift to ask Olga for a change.'; $('weekT').textContent = 'My weekly shifts'; }
   else $('src').style.display = 'none';
   let sortBy = 'day';
@@ -317,7 +382,7 @@ $('next').onclick = () => { if (++m > 11) { m = 0; y++; } draw(); };
         .forEach(x => (groups[x[2]] = groups[x[2]] || []).push([x[0], x[1] + ' · ' + x[3] + from(x)]));
       var keys = order.filter(d => groups[d]);
     }
-    $('who').innerHTML = keys.map(k => `<div class="w${groups[k].some(g => g[0] === hl) || (form && form.mode === 'leave' && form.name === k && sortBy === 'name') ? ' on' : ''}"><div class="wt">${esc(sortBy === 'day' ? DAYN[k] : k)}</div>${groups[k].map(([id, t]) => `<button class="wl${id === hl ? ' on' : ''}" data-sid="${esc(id)}">${esc(t)}</button>`).join('')}</div>`).join('') || '<div class="hint">No weekly shifts.</div>';
+    $('who').innerHTML = keys.map(k => `<div class="w${groups[k].some(g => g[0] === hl) || (form && form.mode === 'leave' && form.name === k && sortBy === 'name') ? ' on' : ''}"><div class="wt">${esc(sortBy === 'day' ? DAYN[k] : k)}${sortBy === 'name' && D.h && D.h[k] && D.h[k].short ? '<span class="wflag" title="Short visits recently">⚠️</span>' : ''}</div>${groups[k].map(([id, t]) => `<button class="wl${id === hl ? ' on' : ''}" data-sid="${esc(id)}">${esc(t)}</button>`).join('')}</div>`).join('') || '<div class="hint">No weekly shifts.</div>';
     document.querySelectorAll('.wl').forEach(b => b.onclick = () => editWeekly(b.dataset.sid));
   }
   // tap a weekly shift: open "every week from now on" for its next date
