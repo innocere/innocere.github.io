@@ -140,7 +140,7 @@ function shiftsOn(ds){
     }
     if (act === 'move' && toD === ds){
       const base = D.s.find(s => s[0] === sid);
-      if (base) out.push({sid, name: name || base[1], time: toT || base[3], note: base[4], date: ds, tag: 'moved from ' + nice(date).split(',')[0], movedFrom: date});
+      if (base) out.push({sid, name: name || base[1], time: toT || base[3], note: base[4], date: ds, tag: 'moved from ' + (date === ds ? '' : nice(date) + ', ') + base[3], movedFrom: date});
     }
   }
   if (D.m === 'k') out = out.filter(o => o.name === D.me);
