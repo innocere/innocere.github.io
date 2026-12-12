@@ -83,6 +83,16 @@ input[type=time],input[type=date],select{-webkit-appearance:none;appearance:none
 .ok{color:var(--green);font-weight:600}.short{color:var(--red);font-weight:600}.unk{color:var(--hint)}
 .demo{font-size:11px;color:var(--amber);background:var(--amberbg);border-radius:8px;padding:4px 8px;margin-bottom:8px;display:inline-block}
 .wflag{font-size:12px;margin-left:4px}
+.st.wide{grid-column:1/-1}
+.ck{display:inline-block;margin-top:4px;border:none;background:var(--sec);color:var(--link);font-size:12px;font-weight:600;border-radius:8px;padding:3px 8px}
+.ck em{font-style:normal;margin-left:2px}
+.ck.no{color:var(--amber);background:var(--amberbg)}
+.ckr td{border-top:none!important;padding-top:0!important}
+.vt td.ckc{text-align:left;white-space:normal}
+.ckb{background:var(--sec);border-radius:10px;padding:8px 10px;font-size:13px}
+.ckh{color:var(--hint);font-size:12px;margin-bottom:4px}
+.cks{font-weight:600;margin:6px 0 2px;font-size:12px;text-transform:uppercase;letter-spacing:.03em;color:var(--hint)}
+.cki{padding:1px 0;color:var(--green)}.cki.miss{color:var(--red)}
 .wsub{font-size:12px!important;text-transform:none!important;letter-spacing:0!important;font-weight:400!important;margin:-2px 0 6px!important}
 .wl .tg{display:inline-block;font-size:11px;padding:1px 6px;border-radius:6px;background:var(--amberbg);color:var(--amber);margin-left:4px;white-space:nowrap}
 .wl.x span:first-child{text-decoration:line-through}
@@ -243,6 +253,7 @@ function drawEdit(){
   el.querySelectorAll('.seg').forEach(sg => sg.querySelectorAll('button').forEach(b => b.onclick = () => { read(); form[sg.dataset.k] = b.dataset.v; haptic(); drawEdit(); }));
   el.querySelectorAll('input,select').forEach(i => i.oninput = () => { read(); button(); });
   if ($('hist')) $('hist').ontoggle = () => { histOpen = $('hist').open; haptic(); };
+  el.querySelectorAll('.ck[data-ck]').forEach(b => b.onclick = e => { e.preventDefault(); const k = b.dataset.ck; ckOpen.has(k) ? ckOpen.delete(k) : ckOpen.add(k); haptic(); drawEdit(); });
   if ($('closeAdd')) $('closeAdd').onclick = () => { form = null; haptic(); draw(); };
   if ($('leaveBtn')) $('leaveBtn').onclick = () => {
     const n = x.name, openForm = () => { form = {mode: 'leave', name: n, date: today}; pick = null; haptic(); draw(); setTimeout(() => $('edit').scrollIntoView({behavior: 'smooth', block: 'start'}), 50); };
@@ -260,6 +271,13 @@ function drawEdit(){
 //   v: [[date, "in", "out", minutes, "ok"|"short"|"unk", note]]}}  (minutes; times as "10:28 am")
 // Until the bot sends real numbers, sample ones are shown with a "sample" tag.
 let histOpen = false, histDemo = false;
+const ckOpen = new Set();   // visits whose checklist is unfolded ("date|sid")
+// x[9] on a visit: the checklist the karmi finished that day, {t: list title, fin: "11:05 am", s: [[section, [[task, 1|0]]]]},
+// or null when they came but didn't fill it in (only for visits where we know who opened/closed)
+const DEMO_LIST = [['Fill ups', ['Turn on lights & temperature', 'Laundry: fold, start load, clean dryer filter', 'Mirrors: dirty spots', 'Wipe shower heads & buttons', 'Fill mat spray bottles', 'Fill soap (showers & sinks)', 'Empty Dyson vacuum', 'Toilet paper']],
+  ['Yoga room, props & mats', ['Steam-clean all rental mats', 'Vacuum window sills & baseboards', 'Arrange blocks & straps']],
+  ['Bathrooms', ["Women's toilet", 'Empty garbage by toilet', "Women's sink area"]],
+  ['Closing', ['Wipe all doors & sink faucets', 'Clean all light switches', 'Turn off temperature & lights']]];
 const hm = n => n < 60 ? n + ' min' : Math.floor(n / 60) + ' h ' + pad(n % 60);
 function demoHist(names){
   const out = {}, seed = s => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 997, 7);
@@ -276,8 +294,10 @@ function demoHist(names){
       for (let w = 0; w < 4; w++){
         const d = new Date(now); d.setDate(d.getDate() - ((d.getDay() - wd + 7) % 7 || 7) - 7 * w);
         const u = rnd(8) === 0, mins = Math.round(ag * (rnd(5) === 0 ? 0.7 : 0.93 + rnd(15) / 100)), st = toM(a) - 5 + rnd(15);
+        let ck = null;
+        if (rnd(5)){ const miss = rnd(4); let k = 0; ck = {t: '4 h shift #1', fin: t(st + mins - 3 - rnd(8)), s: DEMO_LIST.map(([h, ts]) => [h, ts.map(x => [x, (k++ * 7 + rnd(11)) % 31 < miss ? 0 : 1])])}; }
         v.push(u ? [iso(d), '', '', 0, 'unk', 'Olga closed', fmtRange(a, b), sh0[0]]
-                 : [iso(d), t(st), t(st + mins), mins, mins >= ag - 10 ? 'ok' : 'short', '', fmtRange(a, b), sh0[0], ag]);
+                 : [iso(d), t(st), t(st + mins), mins, mins >= ag - 10 ? 'ok' : 'short', '', fmtRange(a, b), sh0[0], ag, ck]);
       }
     });
     { const d = new Date(now); d.setDate(d.getDate() - 10 - rnd(6));
@@ -285,7 +305,7 @@ function demoHist(names){
     v.sort((p, q) => q[0].localeCompare(p[0]));
     agreed = agreed || 120;
     const c = v.filter(x => x[4] !== 'unk' && x[4] !== 'extra');
-    out[n] = {agreed, total: v.length, counted: c.length, short: c.filter(x => x[4] === 'short').length, unk: v.length - c.length,
+    out[n] = {agreed, total: v.length, counted: c.length, short: c.filter(x => x[4] === 'short').length, unk: v.length - c.length, nock: c.filter(x => x[9] === null).length,
               avg: c.length ? Math.round(c.reduce((a, x) => a + x[3], 0) / c.length) : 0, v};
   });
   return out;
@@ -296,9 +316,14 @@ function histHtml(name){
   const sum = H.counted ? `avg ${hm(H.avg)}${H.short ? ' · ' + H.short + ' short ⚠️' : ''}` : 'no visits yet';
   // each visit: actual time on the first line, the planned shift in grey under it (x[6], when the bot sends it)
   const plan = x => `<span class="pl">${x[6] ? 'plan ' + esc(x[6]) : 'no planned shift'}</span>`, of = x => `<span class="pl">of ${hm(x[8] || H.agreed)}</span>`;
+  const ckN = c => { let d = 0, n = 0; c.s.forEach(([, ts]) => ts.forEach(([, k]) => { n++; d += k ? 1 : 0; })); return [d, n]; };
+  const ckLine = x => x[4] === 'unk' || x.length < 10 ? '' : x[9] === null ? '<span class="ck no">📋 Not filled</span>'
+    : `<button class="ck" data-ck="${esc(x[0] + '|' + x[7])}">📋 Checklist ${ckN(x[9]).join(' of ')}${ckN(x[9])[0] < ckN(x[9])[1] ? '' : ' ✓'} <em>${ckOpen.has(x[0] + '|' + x[7]) ? '▾' : '›'}</em></button>`;
+  const ckBody = x => !x[9] || !ckOpen.has(x[0] + '|' + x[7]) ? '' : `<tr class="ckr"><td colspan="3" class="ckc"><div class="ckb"><div class="ckh">${esc(x[9].t)} · finished ${esc(x[9].fin)}</div>${
+    x[9].s.map(([h, ts]) => `<div class="cks">${esc(h)}</div>` + ts.map(([tt, k]) => `<div class="cki${k ? '' : ' miss'}">${k ? '✓' : '✗'} ${esc(tt)}</div>`).join('')).join('')}</div></td></tr>`;
   const rows = H.v.slice(0, 6).map(x => x[4] === 'unk'
     ? `<tr><td class="dt">${esc(nice(x[0]))}</td><td><span class="unk">can't tell${x[5] ? ' (' + esc(x[5]) + ')' : ''}</span>${plan(x)}</td><td class="unk">❔</td></tr>`
-    : `<tr><td class="dt">${esc(nice(x[0]))}</td><td>${esc(x[1])} → ${esc(x[2])}${plan(x)}</td><td class="${x[4] === 'extra' ? '' : x[4]}">${hm(x[3])} ${x[4] === 'ok' ? '✓' : x[4] === 'extra' ? '' : '⚠️'}${x[6] ? of(x) : ''}</td></tr>`).join('');
+    : `<tr><td class="dt">${esc(nice(x[0]))}</td><td>${esc(x[1])} → ${esc(x[2])}${plan(x)}${ckLine(x)}</td><td class="${x[4] === 'extra' ? '' : x[4]}">${hm(x[3])} ${x[4] === 'ok' ? '✓' : x[4] === 'extra' ? '' : '⚠️'}${x[6] ? of(x) : ''}</td></tr>` + ckBody(x)).join('');
   return `<details class="hist" id="hist"${histOpen ? ' open' : ''}><summary><span class="ar">›</span><b>History</b><span class="hs">${sum}</span></summary><div class="hb">
     ${histDemo ? '<div class="demo">Sample numbers — real ones once the alarm emails are connected</div>' : ''}
     <div class="stats">
@@ -306,6 +331,7 @@ function histHtml(name){
       <div class="st"><span>Agreed</span><b>${hm(H.agreed)}</b></div>
       <div class="st${H.short ? ' warn' : ''}"><span>Short</span><b>${H.short} of ${H.counted}</b></div>
       <div class="st"><span>Can't tell</span><b>${H.unk}</b></div>
+      ${H.nock !== undefined ? `<div class="st wide${H.nock ? ' warn' : ''}"><span>Checklist not filled</span><b>${H.nock} of ${H.counted}</b></div>` : ''}
     </div>
     <div class="lbl" style="margin-top:0">Last visits</div>
     <table class="vt">${rows}</table>
