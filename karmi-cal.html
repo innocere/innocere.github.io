@@ -479,11 +479,10 @@ $('next').onclick = () => { if (++m > 11) { m = 0; y++; } draw(); };
       D.s.push(['P1', D.me, DAYS[asDate(today).getDay()], '1:30 – 3:30 pm', 'sample', '', ''],
                ['P2', D.me, DAYS[d2.getDay()], '4:30 – 7:30 pm', 'sample', '', '']);
     }
-    $('src').insertAdjacentHTML('afterend', `<div class="seeas">Preview: what ${esc(D.me)} would see as a karmi${D.s.some(x => x[0] === 'P1') ? ' (sample shifts)' : ''}</div>`);
   }
   if (D.m === 'a' && !D.h){ D.h = demoHist([...new Set(D.n.concat(D.s.map(x => x[1])))]); histDemo = true; }
-  if (D.m === 'k'){ $('title').textContent = preview ? '🧹 My shifts (preview)' : '🧹 My shifts'; $('src').textContent = 'Tap a shift to change it. Olga approves changes.'; }
-  else $('src').style.display = 'none';
+  if (D.m === 'k'){ $('title').textContent = preview ? '🧹 My shifts (preview)' : '🧹 My shifts'; }
+  $('src').style.display = 'none';   // no intro text: the page speaks for itself
   let sortBy = 'day';
   try { sortBy = localStorage.getItem('kcalSort') || 'day'; } catch(_){}
   if (D.m === 'k'){ sortBy = 'day'; $('tog').style.display = 'none'; }
