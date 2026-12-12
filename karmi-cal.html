@@ -243,7 +243,7 @@ function drawEdit(){
       <div class="seg" data-k="mode"><button data-v="day" class="${form.mode==='day'?'on':''}">Just this day</button>${x.extra ? '' : `<button data-v="week" class="${form.mode==='week'?'on':''}">Every ${DAYN[wd]} from now on</button>`}</div>`;
     const acts = form.mode === 'day'
       ? (isK ? [['cancel',"I can't make it"],['move','Move it']] : (x.extra ? [['cancel','Remove this shift']] : [['move','Move'],['assign','Another karmi'],['cancel','Cancel this shift']]))
-      : (isK ? [['change','New day or time'],['stop','Stop recurring shift']] : [['change','New day or time'],['assign','Another karmi'],['stop','Stop recurring shift']]);
+      : (isK ? [['change','New day or time'],['stop','Stop recurring shift']] : [['change','New day or time'],['assign','Another karmi'],['list','Checklist'],['stop','Stop recurring shift']]);
     if (!acts.find(a => a[0] === form.act)) form.act = acts[0][0];
     h += `<div class="lbl">What changes</div><div class="seg" data-k="act">${acts.map(([v,l]) => `<button data-v="${v}" class="${form.act===v?'on':''}${v==='cancel'||v==='stop'?' danger':''}">${l}</button>`).join('')}</div>`;
     if (form.mode === 'day' && form.act === 'move')
@@ -252,7 +252,11 @@ function drawEdit(){
       h += `<div class="lbl">Who takes it</div><select id="fName">${opts(D.n.filter(n => n !== x.name), form.name)}</select>`;
     if (form.mode === 'week' && form.act === 'change')
       h += `<div class="lbl">New day and time</div>${timeRow(x.time, `<div><div class="mini">Every</div><select id="fDay">${opts(Object.keys(DAYN), form.day || wd)}</select></div>`)}`;
-    if (form.mode === 'week') h += `<div class="hint">Starts ${esc(nice(sel))}. Earlier weeks stay as they were.</div>`;
+    if (form.mode === 'week' && form.act === 'list'){
+      const base = D.s.find(z => z[0] === x.sid), cur = form.list || (base && base[7]) || '';
+      h += `<div class="lbl">Checklist for this shift</div><select id="fList">${cur ? '' : '<option value="">Automatic (by shift length)</option>'}${Object.entries(D.L || {}).map(([k2, t]) => `<option value="${esc(k2)}"${k2 === cur ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>
+        <div class="hint">${esc(x.name)} gets only this list on this shift, every week.</div>`;
+    } else if (form.mode === 'week') h += `<div class="hint">Starts ${esc(nice(sel))}. Earlier weeks stay as they were.</div>`;
   }
   if (!isK && x && form.mode !== 'add' && form.mode !== 'leave') h += `<button class="leave" id="leaveBtn">${esc(x.name)} no longer works here…</button>` + histHtml(x.name);
   if (isK) h += `<div class="lbl">Note for Olga</div><input id="fWhy" placeholder="I have an exam that day" value="${esc(form.why||'')}">`;
@@ -348,7 +352,7 @@ function histHtml(name){
 function read(){
   if (!form) return;
   const v = id => $(id) ? $(id).value.trim() : undefined;
-  ['fName','fTime','fDate','fDay','fWhy'].forEach(id => { const k = {fName:'name',fTime:'time',fDate:'date',fDay:'day',fWhy:'why'}[id]; if ($(id)) form[k] = v(id); });
+  ['fName','fTime','fDate','fDay','fWhy','fList'].forEach(id => { const k = {fName:'name',fTime:'time',fDate:'date',fDay:'day',fWhy:'why',fList:'list'}[id]; if ($(id)) form[k] = v(id); });
   if ($('fStart') && $('fEnd')){ form.start = v('fStart'); form.end = v('fEnd'); form.time = (form.start && form.end && form.end > form.start) ? fmtRange(form.start, form.end) : ''; }
 }
 function payload(){
@@ -373,6 +377,7 @@ function payload(){
     if (form.act === 'change'){ if (!form.day || !form.time) return null; Object.assign(p, {op:'week_change', day: form.day, time: form.time}); }
     if (form.act === 'assign'){ if (!form.name) return null; Object.assign(p, {op:'week_assign', name: form.name}); }
     if (form.act === 'stop') p.op = 'week_stop';
+    if (form.act === 'list'){ if (!form.list) return null; Object.assign(p, {op:'week_list', list: form.list}); }
   }
   return p;
 }
@@ -391,6 +396,7 @@ function describe(p){
     case 'day_assign': return `${p.name} covers ${who}'s shift on ${d}?`;
     case 'week_change': return `${who} works every ${DAYN[p.day]}, ${p.time}, starting ${d}?`;
     case 'week_assign': return `${p.name} takes over ${who}'s ${DAYN[DAYS[asDate(p.date).getDay()]]} shift, starting ${d}?`;
+    case 'week_list': return `${who}'s ${DAYN[DAYS[asDate(p.date).getDay()]]} shift uses "${(D.L || {})[p.list] || p.list}" from now on?`;
     case 'week_stop': return `Stop ${who}'s recurring ${DAYN[DAYS[asDate(p.date).getDay()]]} shift from ${d}?`;
     case 'karmi_leave': return `Are you sure you want to remove ${p.name} permanently? All of ${p.name}'s shifts will be removed from ${d} on.`;
     case 'add_once': return `Add a shift for ${p.name} on ${d}, ${p.time}?`;

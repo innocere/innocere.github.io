@@ -49,7 +49,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':
 function haptic(){ try{ tg && tg.HapticFeedback.selectionChanged(); }catch(e){} }
 
 // The bot passes the task lists in the link: ?z=<base64url of raw-deflated JSON>
-// {n: name, u: usual list key or null, l: {key: [title, [[section, [tasks]]]]}, x: [[id, task, from]]}
+// {n: name, u: today's list key (assigned by Olga) or null, f: 1 = fixed, no choosing, l: {key: [title, [[section, [tasks]]]]}, x: [[id, task, from]]}
 async function load(){
   const p = new URLSearchParams(location.search);
   let b = (p.get('z') || '').replace(/-/g,'+').replace(/_/g,'/');
@@ -95,7 +95,7 @@ function pickList(){
 function draw(){
   const [title, secs] = D.l[run.l];
   const x = D.x || [];
-  let h = `<div class="top"><div class="row"><h1>🧹 ${esc(title)}</h1><button class="change" id="chg">Change shift</button></div>
+  let h = `<div class="top"><div class="row"><h1>🧹 ${esc(title)}</h1>${D.f ? '' : '<button class="change" id="chg">Change shift</button>'}</div>
     <div class="bar"><i id="bar"></i></div><div class="count" id="count"></div>
     ${run.fin ? `<div class="note">✅ Report sent at ${esc(run.fin)}. You can still tick more and send it again.</div>` : ''}</div>`;
   if (x.length){
@@ -107,7 +107,7 @@ function draw(){
       tasks.map((t, i) => `<button class="task${run.d.includes(n+'.'+i)?' on':''}" data-k="${n}.${i}"><span class="c">✓</span><span class="t">${esc(t)}</span></button>`).join('') + `</div>`;
   });
   $('app').innerHTML = h;
-  $('chg').onclick = () => {
+  if ($('chg')) $('chg').onclick = () => {
     if (done() && !confirm('Change shift? Your ticks on this list will be cleared.')) return;
     pickList();
   };
@@ -154,6 +154,8 @@ $('fbBtn').onclick = finish;
   catch(e) { $('app').innerHTML = '<div class="err">Couldn\'t open the checklist. Close this and tap My tasks today again.<br><small>If it keeps happening, update Telegram.</small></div>'; return; }
   const saved = await store.get('karmi_' + today);
   try { run = saved && JSON.parse(saved); } catch(e) { run = null; }
+  // Olga assigns the checklist for each shift (D.f): no choosing, and today's ticks only count on that list
+  if (D.f && D.u && D.l[D.u] && run && run.l !== D.u) run = null;
   if (run && D.l[run.l]){
     const ids = (D.x||[]).map(e => e[0]);
     run.x = (run.x||[]).filter(id => ids.includes(id));
