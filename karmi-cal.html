@@ -83,6 +83,7 @@ input[type=time],input[type=date],select{-webkit-appearance:none;appearance:none
 .ok{color:var(--green);font-weight:600}.short{color:var(--red);font-weight:600}.unk{color:var(--hint)}
 .demo{font-size:11px;color:var(--amber);background:var(--amberbg);border-radius:8px;padding:4px 8px;margin-bottom:8px;display:inline-block}
 .wflag{font-size:12px;margin-left:4px}
+.calt{display:block;width:100%;text-align:left;border:none;background:var(--sec);color:var(--link);font-size:15px;font-weight:600;border-radius:12px;padding:12px 14px;margin-bottom:6px}.calt em{font-style:normal;float:right}
 .hero{background:var(--greenbg);border-radius:14px;padding:14px;margin-bottom:12px}
 .hero .hd{font-size:13px;color:var(--green);font-weight:600;text-transform:uppercase;letter-spacing:.03em}
 .hero .ht{font-size:18px;font-weight:700;margin:4px 0 12px}
@@ -110,7 +111,8 @@ input[type=time],input[type=date],select{-webkit-appearance:none;appearance:none
 <h1 id="title">🧹 Karmi calendar</h1>
 <div class="sub" id="src"></div>
 <div id="today"></div>
-<div class="cal">
+<button class="calt" id="calT" style="display:none">📅 Show calendar <em>›</em></button>
+<div class="cal" id="calBox">
   <div class="calhead"><button class="nav" id="prev">‹</button><b id="month"></b><button class="nav" id="next">›</button></div>
   <div class="grid" id="grid"></div>
 </div>
@@ -453,7 +455,11 @@ $('next').onclick = () => { if (++m > 11) { m = 0; y++; } draw(); };
   else $('src').style.display = 'none';
   let sortBy = 'day';
   try { sortBy = localStorage.getItem('kcalSort') || 'day'; } catch(_){}
-  if (D.m === 'k'){ sortBy = 'day'; $('tog').style.display = 'none'; }   // one karmi: no need to group by name
+  if (D.m === 'k'){ sortBy = 'day'; $('tog').style.display = 'none'; }
+  if (D.m === 'k'){   // karmis: the calendar starts folded (today's card already shows their shift)
+    let open = false; const t = () => { $('calBox').style.display = open ? '' : 'none'; $('calT').innerHTML = (open ? '📅 Hide calendar' : '📅 Show calendar') + ` <em>${open ? '▾' : '›'}</em>`; };
+    $('calT').style.display = 'block'; $('calT').onclick = () => { open = !open; haptic(); t(); }; t();
+  }   // one karmi: no need to group by name
   let live = D.s.filter(x => (!x[6] || x[6] >= today) && (D.m !== 'k' || x[1] === D.me));
   const from = x => (x[5] && x[5] > today ? ' (from ' + nice(x[5]) + ')' : '');
   const order = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
