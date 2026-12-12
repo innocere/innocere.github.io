@@ -34,6 +34,7 @@ h1{font-size:18px;margin:0}
 .issue{margin-top:26px;border-top:1px solid var(--sec);padding-top:14px}
 .issue h2{font-size:13px;color:var(--hint);text-transform:uppercase;letter-spacing:.03em;margin:0 0 6px;font-weight:600}
 .issue button{width:100%;padding:13px;border:none;border-radius:12px;background:#fdecea;color:#c0392b;font-size:15px;font-weight:600}
+.issue .room{background:var(--sec);color:var(--text);font-weight:500;margin-top:6px;text-align:left}
 .issue p{font-size:13px;color:var(--hint);margin:6px 2px 0}
 .err{color:#c0392b;padding:30px 0;text-align:center}
 .fallback{display:none;position:fixed;left:0;right:0;bottom:0;padding:12px 14px;background:var(--bg)}
@@ -110,10 +111,19 @@ function draw(){
     h += `<div class="sec"><h2><span>${esc(name)}</span><span id="c${n}"></span></h2>` +
       tasks.map((t, i) => `<button class="task${run.d.includes(n+'.'+i)?' on':''}" data-k="${n}.${i}"><span class="c">✓</span><span class="t">${esc(t)}</span></button>`).join('') + `</div>`;
   });
+  const R = D.R || [];
   h += `<div class="issue"><h2>Something wrong?</h2><button id="iss">⚠️ Report an issue</button>
-    <p>Take a photo or video, or just describe it. It goes to Olga. Your ticks stay saved.</p></div>`;
+    <div id="rooms" style="display:none"><p>Where is it?</p>${R.map(([c, lab]) => `<button class="room" data-r="${esc(c)}">${esc(lab)}</button>`).join('')}</div>
+    <p id="issNote">Take a photo or video, or just describe it. It goes to Olga. Your ticks stay saved.</p></div>`;
   $('app').innerHTML = h;
-  $('iss').onclick = () => { save(); if (inTg) tg.sendData(JSON.stringify({a: 'kiss'})); };
+  const sendIssue = r => { save(); if (inTg) tg.sendData(JSON.stringify(r ? {a: 'kiss', r} : {a: 'kiss'})); };
+  $('iss').onclick = () => {
+    if (!R.length) return sendIssue();
+    $('iss').style.display = 'none'; $('rooms').style.display = 'block';
+    $('issNote').textContent = 'Next you\'ll send a photo, video or a few words in the chat. Your ticks stay saved.';
+    $('rooms').scrollIntoView({behavior: 'smooth', block: 'end'});
+  };
+  document.querySelectorAll('.room').forEach(b => b.onclick = () => { haptic(); sendIssue(b.dataset.r); });
   if ($('chg')) $('chg').onclick = () => {
     if (done() && !confirm('Change shift? Your ticks on this list will be cleared.')) return;
     pickList();
