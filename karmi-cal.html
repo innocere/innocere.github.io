@@ -271,7 +271,9 @@ function demoHist(names){
       const plan = fmtRange(a, b);
       v.push(u ? [iso(d), '', '', 0, 'unk', 'Olga closed', plan] : [iso(d), t(sh), t(sh + mins), mins, mins >= agreed - 10 ? 'ok' : 'short', '', plan]);
     }
-    const c = v.filter(x => x[4] !== 'unk');
+    { const d = new Date(now); d.setDate(d.getDate() - 10 - rnd(6)); if (DAYS[d.getDay()] === DAYS[wd]) d.setDate(d.getDate() - 1);
+      v.push([iso(d), '6:05 pm', '6:50 pm', 45, 'extra', '', '']); v.sort((p, q) => q[0].localeCompare(p[0])); }
+    const c = v.filter(x => x[4] !== 'unk' && x[4] !== 'extra');
     out[n] = {agreed, total: v.length, counted: c.length, short: c.filter(x => x[4] === 'short').length, unk: v.length - c.length,
               avg: c.length ? Math.round(c.reduce((a, x) => a + x[3], 0) / c.length) : 0, v};
   });
@@ -282,10 +284,10 @@ function histHtml(name){
   const last = H.v.find(x => x[4] !== 'unk');
   const sum = H.counted ? `avg ${hm(H.avg)}${H.short ? ' · ' + H.short + ' short ⚠️' : ''}` : 'no visits yet';
   // each visit: actual time on the first line, the planned shift in grey under it (x[6], when the bot sends it)
-  const plan = x => x[6] ? `<span class="pl">plan ${esc(x[6])}</span>` : '', of = `<span class="pl">of ${hm(H.agreed)}</span>`;
+  const plan = x => `<span class="pl">${x[6] ? 'plan ' + esc(x[6]) : 'no planned shift'}</span>`, of = `<span class="pl">of ${hm(H.agreed)}</span>`;
   const rows = H.v.slice(0, 6).map(x => x[4] === 'unk'
     ? `<tr><td class="dt">${esc(nice(x[0]))}</td><td><span class="unk">can't tell${x[5] ? ' (' + esc(x[5]) + ')' : ''}</span>${plan(x)}</td><td class="unk">❔${of}</td></tr>`
-    : `<tr><td class="dt">${esc(nice(x[0]))}</td><td>${esc(x[1])} → ${esc(x[2])}${plan(x)}</td><td class="${x[4]}">${hm(x[3])} ${x[4] === 'ok' ? '✓' : '⚠️'}${of}</td></tr>`).join('');
+    : `<tr><td class="dt">${esc(nice(x[0]))}</td><td>${esc(x[1])} → ${esc(x[2])}${plan(x)}</td><td class="${x[4] === 'extra' ? '' : x[4]}">${hm(x[3])} ${x[4] === 'ok' ? '✓' : x[4] === 'extra' ? '' : '⚠️'}${x[6] ? of : ''}</td></tr>`).join('');
   return `<details class="hist" id="hist"${histOpen ? ' open' : ''}><summary><span class="ar">›</span><b>History</b><span class="hs">${sum}</span></summary><div class="hb">
     ${histDemo ? '<div class="demo">Sample numbers — real ones once the alarm emails are connected</div>' : ''}
     <div class="stats">
