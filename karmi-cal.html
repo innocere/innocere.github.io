@@ -433,10 +433,14 @@ $('next').onclick = () => { if (++m > 11) { m = 0; y++; } draw(); };
   D.c = D.c || []; D.n = D.n || [];
   // "My karmi shift" (Firas and Olga): the karmi's own view, picking which karmi to look as; nothing is sent
   if (D.m === 'p'){
-    preview = true; D.m = 'k';
-    const names = [...new Set(D.s.filter(x => !x[6] || x[6] >= today).map(x => x[1]))].sort();
-    if (!names.includes(D.me)) D.me = names[0] || '';
-    $('src').insertAdjacentHTML('afterend', `<div class="seeas"><span>Seeing what a karmi sees:</span><select id="seeAs">${opts(names, D.me)}</select></div>`);
+    // "My karmi shift" mock-up (Firas and Olga): Olga's own karmi view; sample shifts if she has none; nothing is sent
+    preview = true; D.m = 'k'; D.me = D.me || 'Olga';
+    if (!D.s.some(x => x[1] === D.me && (!x[6] || x[6] >= today))){
+      const d2 = asDate(today); d2.setDate(d2.getDate() + 3);
+      D.s.push(['P1', D.me, DAYS[asDate(today).getDay()], '1:30 – 3:30 pm', 'sample', '', ''],
+               ['P2', D.me, DAYS[d2.getDay()], '4:30 – 7:30 pm', 'sample', '', '']);
+    }
+    $('src').insertAdjacentHTML('afterend', `<div class="seeas">Preview: what ${esc(D.me)} would see as a karmi${D.s.some(x => x[0] === 'P1') ? ' (sample shifts)' : ''}</div>`);
   }
   if (D.m === 'a' && !D.h){ D.h = demoHist([...new Set(D.n.concat(D.s.map(x => x[1])))]); histDemo = true; }
   if (D.m === 'k'){ $('title').textContent = preview ? '🧹 My shifts (preview)' : '🧹 My shifts'; $('src').textContent = 'Tap a shift to ask Olga for a change.'; }
@@ -520,7 +524,6 @@ $('next').onclick = () => { if (++m > 11) { m = 0; y++; } draw(); };
   }
   document.querySelectorAll('#tog button').forEach(b => b.onclick = () => { sortBy = b.dataset.v; try { localStorage.setItem('kcalSort', sortBy); } catch(_){} haptic(); drawWeek(); });
   document.querySelectorAll('#scope button').forEach(b => b.onclick = () => { scope = b.dataset.v; haptic(); drawWeek(); });
-  if ($('seeAs')) $('seeAs').onchange = () => { D.me = $('seeAs').value; live = D.s.filter(x => (!x[6] || x[6] >= today) && x[1] === D.me); form = null; pick = null; haptic(); draw(); };
   drawWeekRef = drawWeek;
   drawWeek();
   draw();
