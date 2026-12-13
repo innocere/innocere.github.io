@@ -108,7 +108,7 @@ function openUrl(u){ if (tg && tg.openLink) tg.openLink(u); else window.open(u, 
 
 function row(k, v, delOk){
   if (isNote(v)) v = v.text;
-  if (isLink(v) && v.text) return `<div class="item"><div class="txt"><div class="k">${esc(k)}</div><div class="v">${esc(v.text)}</div></div>
+  if (isLink(v) && v.text) return `<div class="item hold" data-copy="${esc(v.text)}" data-key="${esc(k)}" data-del=""><div class="txt"><div class="k">${esc(k)}</div><div class="v">${esc(v.text)}</div></div>
      <button data-open="${esc(driveUrl(v))}">📄 Open</button></div>`;
   if (isLink(v)) return `<div class="item"><div class="txt"><div class="v">📄 ${esc(k)}</div></div>
      <button data-open="${esc(driveUrl(v))}">Open</button></div>`;
