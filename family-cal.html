@@ -45,6 +45,10 @@ h1{font-size:20px;margin:0 0 2px;display:flex;justify-content:space-between;alig
 .acts button.danger{color:var(--red)}
 .addbtn{background:var(--greenbg);color:var(--green);font-size:14px;padding:7px 12px}
 .pick{display:none;margin-top:8px}
+.banner{background:var(--amberbg);color:var(--amber);border:2px solid var(--amber);border-radius:12px;padding:12px;margin:0 0 12px;font-size:15px;cursor:pointer}
+.req{background:var(--amberbg);color:var(--amber);border:2px solid var(--amber);border-radius:12px;padding:10px 12px;margin-top:10px}
+.req .acts{margin-top:8px}
+.pill.ask{cursor:pointer;border:1.5px solid var(--amber)}
 .pick.on{display:flex;flex-wrap:wrap;gap:6px}
 .pick button{border:1.5px solid var(--link);background:var(--bg);color:var(--link);border-radius:10px;padding:8px 12px;font-size:14px}
 .empty{color:var(--hint);text-align:center;padding:16px}
@@ -68,6 +72,7 @@ textarea{min-height:80px;resize:vertical}
 <div id="calView">
   <h1><span>Family appointments</span><button class="addbtn" id="openAdd">＋ Add</button></h1>
   <div class="sub" id="sub"></div>
+  <div class="banner" id="banner" style="display:none"></div>
   <div class="cal">
     <div class="head"><button class="nav" id="prev">‹</button><b id="mon"></b><button class="nav" id="next">›</button></div>
     <div class="grid" id="grid"></div>
@@ -122,7 +127,7 @@ async function load(){
   updated = d.u || ''; me = d.me || ''; admin = !!d.adm;
   M = d.m || [];   // [[id, name], ...]
   // a: [id, date, time, for, what, holderId, holderName, passName, createdBy]
-  A = (d.a || []).map(x => ({id:x[0], date:x[1], time:x[2], who:x[3], what:x[4], hid:x[5], holder:x[6], pass:x[7], by:x[8]}))
+  A = (d.a || []).map(x => ({id:x[0], date:x[1], time:x[2], who:x[3], what:x[4], hid:x[5], holder:x[6], pass:x[7], by:x[8], pid:x[9]||''}))
                 .sort((p,q) => (p.date+p.time).localeCompare(q.date+q.time));
 }
 
@@ -154,7 +159,11 @@ function drawCal(){
 function card(a){
   const d = new Date(a.date+'T12:00');
   const who = a.holder ? `<span class="pill">🚗 ${esc(a.holder)}</span>` : '<span class="pill no">⚠️ Nobody yet</span>';
-  const pass = a.pass ? `<span class="pill pass">asked ${esc(a.pass)}</span>` : '';
+  const pass = a.pass ? (a.pid === me ? `<span class="pill pass ask" data-ask="${a.id}">🔔 asked you: tap to answer</span>`
+                                      : `<span class="pill pass">asked ${esc(a.pass)}</span>`) : '';
+  const req = a.pid === me ? `<div class="req" id="req-${a.id}"><b>🔔 ${esc(a.holder)} is asking you to take ${esc(a.who)}</b>
+      <div class="acts"><button class="main" data-a="accept" data-id="${a.id}">✅ Accept</button>
+      <button class="danger" data-a="decline" data-id="${a.id}">❌ I can't</button></div></div>` : '';
   const acts = [];
   if (!a.hid) acts.push(`<button class="main" data-a="take" data-id="${a.id}">✋ I'll take it</button>`);
   if (a.hid === me) acts.push(`<button data-a="pass" data-id="${a.id}">↪️ Pass to…</button>`, `<button data-a="done" data-id="${a.id}">✅ Done</button>`);
@@ -165,7 +174,7 @@ function card(a){
   const everyone = M.map(x => `<button data-a="assignto" data-id="${a.id}" data-to="${x[0]}">${tag(x)}</button>`).join('');
   return `<div class="ap"><div class="row"><div class="when"><div class="m">${DOW[d.getDay()]}</div><div class="n">${d.getDate()}</div><div class="t">${MON[d.getMonth()]} · ${t12(a.time)}</div></div>
     <div class="body"><div class="w">${esc(a.who)}</div><div class="x">${esc(a.what) || '(no details)'}</div>${who}${pass}</div></div>
-    ${acts.length ? `<div class="acts">${acts.join('')}</div>` : ''}
+    ${req}${acts.length ? `<div class="acts">${acts.join('')}</div>` : ''}
     <div class="pick" id="pick-${a.id}"><div class="sub" style="width:100%;margin:0">Pass to:</div>${others || '<span class="sub">Nobody else in the family list yet.</span>'}</div>
     <div class="pick" id="asg-${a.id}"><div class="sub" style="width:100%;margin:0">Who is taking ${a.who === 'Mom' ? 'her' : 'him'}? (on their behalf)</div>${everyone}</div></div>`;
 }
@@ -175,6 +184,7 @@ function drawList(){
   document.getElementById('listTitle').textContent = sel ? new Date(sel+'T12:00').toDateString() : 'Coming up';
   const L = document.getElementById('list');
   L.innerHTML = items.length ? items.map(card).join('') : '<div class="empty">No upcoming appointments.</div>';
+  L.querySelectorAll('[data-ask]').forEach(p => p.onclick = () => ask(A.find(x => x.id === p.dataset.ask)));
   L.querySelectorAll('button[data-a]').forEach(b => b.onclick = () => {
     const a = b.dataset.a, id = b.dataset.id;
     if (a === 'pass') { document.getElementById('pick-'+id).classList.toggle('on'); return; }
@@ -184,7 +194,26 @@ function drawList(){
   });
 }
 
-function draw(){ drawCal(); drawList(); }
+function draw(){ drawCal(); drawList(); drawBanner(); }
+
+function mine(){ return A.filter(a => a.pid && a.pid === me); }
+function drawBanner(){
+  const n = mine().length, el = document.getElementById('banner');
+  el.style.display = n ? '' : 'none';
+  el.innerHTML = n ? `🔔 <b>${n === 1 ? 'Someone is asking you' : n + ' requests are waiting for you'}</b> to take an appointment. <u>Tap to answer</u>` : '';
+}
+function ask(a){   // pop-up: Accept / I can't / Not now
+  if (!a) return;
+  const d = new Date(a.date+'T12:00'), when = `${DOW[d.getDay()]} ${MON[d.getMonth()]} ${d.getDate()}, ${t12(a.time)}`;
+  const text = `${a.holder} is asking you to take ${a.who} on ${when}.\n${a.what}`.slice(0, 250);
+  const go = id => { if (id === 'accept' || id === 'decline') send({a: id, id: a.id}); };
+  if (tg && tg.showPopup) {
+    tg.showPopup({title: 'Take this appointment?', message: text,
+      buttons: [{id: 'accept', type: 'default', text: '✅ Accept'}, {id: 'decline', type: 'destructive', text: "❌ I can't"}, {id: 'later', type: 'cancel'}]}, go);
+  } else {
+    const r = document.getElementById('req-'+a.id); if (r) r.scrollIntoView({behavior: 'smooth', block: 'center'});
+  }
+}
 
 function showAdd(on){
   document.getElementById('calView').style.display = on ? 'none' : '';
@@ -215,7 +244,9 @@ load().then(() => {
   document.getElementById('sub').textContent =
     `${A.length} upcoming` + (open ? ` · ${open} still need someone` : ' · all covered') + (updated ? ` · as of ${updated}` : '');
   draw();
+  document.getElementById('banner').onclick = () => ask(mine()[0]);
   if (mode === 'add') showAdd(true);
+  else if (mine().length) setTimeout(() => ask(mine()[0]), 400);   // pop up the request straight away
 }).catch(e => { document.getElementById('sub').textContent = 'Could not read the appointments. Open it again from the chat.'; if (mode === 'add') showAdd(true); });
 </script>
 </body>
