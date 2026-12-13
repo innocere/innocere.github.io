@@ -53,6 +53,8 @@ input{width:100%;padding:11px;border-radius:10px;border:none;background:var(--bg
 .fi.dragging .item{box-shadow:0 6px 18px rgba(0,0,0,.22);transform:scale(1.02);position:relative;z-index:5}
 .sumr{display:flex;align-items:center;gap:10px}
 .plus{width:32px;height:32px;border-radius:50%;border:none;background:var(--btn);color:var(--btntext);font-size:22px;font-weight:600;line-height:30px;padding:0;flex:none}
+.age{text-transform:none;letter-spacing:0}
+.age.old{color:var(--red);font-weight:600}
 .addrow{width:100%;border:1.5px dashed var(--hint);background:none;color:var(--link);border-radius:12px;padding:10px;font-size:14px;font-weight:600;margin:2px 0 8px}
 #sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;z-index:20}
 #sheet.on{display:flex}
@@ -148,13 +150,22 @@ const isNote = v => v && typeof v === 'object' && !v.link && v.text !== undefine
 const driveUrl = v => v.doc ? `https://docs.google.com/document/d/${v.link}/edit` : `https://drive.google.com/file/d/${v.link}/view`;
 function openUrl(u){ if (tg && tg.openLink) tg.openLink(u); else window.open(u, '_blank'); }
 
+const shortDate = d => { const m = String(d || '').match(/^(\d{4})-(\d{2})-(\d{2})/); if (!m) return '';
+  return new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString('en-CA', {month: 'short', day: 'numeric'}); };
+function dates(v){   // "(added Dec 13, 2 days)" or "(added Dec 13, done Dec 15)"
+  if (!v || typeof v !== 'object' || !v.created) return '';
+  const a = shortDate(v.created); if (!a) return '';
+  if (v.done && v.closed) return ` <span class="age">(added ${a}, done ${shortDate(v.closed)})</span>`;
+  const days = Math.floor((Date.now() - new Date(v.created + 'T00:00').getTime()) / 86400000);
+  return ` <span class="age${days >= 7 ? ' old' : ''}">(added ${a}${days > 0 ? ', ' + days + (days === 1 ? ' day' : ' days') : ''})</span>`;
+}
 function row(k, v, g, tick){
   const val = v && typeof v === 'object' ? (v.text || '') : String(v);
   const on = tick && (k in ticks ? ticks[k] : !!(v && v.done));
   const circ = tick ? `<button class="tick" data-tick="${esc(k)}">${on ? '✓' : ''}</button>` : '';
   const open = isLink(v) ? `<button data-open="${esc(driveUrl(v))}">${v.text ? '📄 Open' : 'Open'}</button>` : '';
   const body = isLink(v) && !v.text ? `<div class="v">📄 ${esc(k)}</div>`
-             : `<div class="k">${esc(k)}</div><div class="v">${esc(val)}${/birth/i.test(k) ? age(val) : ''}</div>`;
+             : `<div class="k">${esc(k)}${dates(v)}</div><div class="v">${esc(val)}${/birth/i.test(k) ? age(val) : ''}</div>`;
   return `<div class="fi" data-t="${esc((v && v.t) || '')}" data-g="${esc(g)}" data-key="${esc(k)}"><div class="item hold${on ? ' done' : ''}" data-copy="${esc(val || k)}" data-key="${esc(k)}" data-g="${esc(g)}">${circ}<div class="txt">${body}</div>${open}<span class="drag" aria-label="Drag to move">⋮⋮</span></div></div>`;
 }
 
