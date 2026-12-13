@@ -21,6 +21,12 @@ h1{font-size:20px;margin:0 0 2px}
 .item button{flex:none;border:none;background:var(--bg);color:var(--link);border-radius:9px;padding:8px 10px;font-size:13px;font-weight:600}
 .item button.del{color:var(--red)}
 .copied{background:var(--greenbg)!important;color:var(--green)!important}
+.grpbox{margin:14px 0 6px}
+.grpbox summary{list-style:none;display:flex;justify-content:space-between;align-items:center;background:var(--sec);border-radius:12px;padding:12px;font-weight:700;cursor:pointer}
+.grpbox summary::-webkit-details-marker{display:none}
+.grpbox[open] summary{margin-bottom:6px}
+.grpbox .cnt{color:var(--hint);font-weight:600;font-size:13px;transition:transform .15s}
+.grpbox[open] .cnt{color:var(--link)}
 .grp{font-size:13px;color:var(--hint);text-transform:uppercase;letter-spacing:.03em;margin:16px 0 6px;font-weight:600}
 .empty{color:var(--hint);text-align:center;padding:16px}
 .form{background:var(--sec);border-radius:14px;padding:12px;margin-top:14px}
@@ -88,6 +94,8 @@ const driveUrl = v => v.doc ? `https://docs.google.com/document/d/${v.link}/edit
 function openUrl(u){ if (tg && tg.openLink) tg.openLink(u); else window.open(u, '_blank'); }
 
 function row(k, v, delOk){
+  if (isLink(v) && v.text) return `<div class="item"><div class="txt"><div class="k">${esc(k)}</div><div class="v">${esc(v.text)}</div></div>
+     <button data-open="${esc(driveUrl(v))}">📄 Open</button></div>`;
   if (isLink(v)) return `<div class="item"><div class="txt"><div class="v">📄 ${esc(k)}</div></div>
      <button data-open="${esc(driveUrl(v))}">Open</button></div>`;
   return `<div class="item"><div class="txt"><div class="k">${esc(k)}</div><div class="v">${esc(v)}${/birth/i.test(k) ? age(v) : ''}</div></div>
@@ -101,7 +109,9 @@ function draw(){
   const flat = items.filter(([k, v]) => !isGroup(v)), groups = items.filter(([k, v]) => isGroup(v));
   let html = flat.map(([k, v]) => row(k, v, true)).join('');
   groups.forEach(([g, obj]) => {
-    html += `<h2 class="grp">${esc(g)}</h2>` + Object.entries(obj).map(([k, v]) => row(k, v, false)).join('');
+    const n = Object.keys(obj).length;
+    html += `<details class="grpbox"><summary><span>${esc(g)}</span><span class="cnt">${n} ›</span></summary>`
+          + Object.entries(obj).map(([k, v]) => row(k, v, false)).join('') + '</details>';
   });
   L.innerHTML = items.length ? html : `<div class="empty">Nothing saved for ${who} yet.</div>`;
   L.querySelectorAll('button[data-copy]').forEach(b => b.onclick = async () => {
