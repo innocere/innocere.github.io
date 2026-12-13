@@ -43,6 +43,9 @@ h1{font-size:20px;margin:0 0 2px;display:flex;justify-content:space-between;alig
 .acts button,.addbtn{border:none;border-radius:10px;padding:9px 12px;font-size:14px;font-weight:600;background:var(--bg);color:var(--link)}
 .acts button.main{background:var(--btn);color:var(--btntext)}
 .acts button.danger{color:var(--red)}
+.acts button.off{opacity:.35}
+.cardacts{display:grid!important;grid-template-columns:1fr 1fr;gap:6px}
+.cardacts button:first-child{grid-column:1 / -1}
 .addbtn{background:var(--greenbg);color:var(--green);font-size:14px;padding:7px 12px}
 .pick{display:none;margin-top:8px}
 .banner{background:var(--amberbg);color:var(--amber);border:2px solid var(--amber);border-radius:12px;padding:12px;margin:0 0 12px;font-size:15px;cursor:pointer}
@@ -169,17 +172,24 @@ function card(a){
   const req = a.pid === me ? `<div class="req" id="req-${a.id}"><b>🔔 ${esc(a.holder)} is asking you to take ${esc(a.who)}</b>
       <div class="acts"><button class="main" data-a="accept" data-id="${a.id}">✅ Accept</button>
       <button class="danger" data-a="decline" data-id="${a.id}">❌ I can't</button></div></div>` : '';
-  const acts = [];
-  if (!a.hid) acts.push(`<button class="main" data-a="take" data-id="${a.id}">✋ I'll take it</button>`);
-  if (a.hid === me) acts.push(`<button data-a="pass" data-id="${a.id}">↪️ Pass to…</button>`, `<button data-a="done" data-id="${a.id}">✅ Done</button>`);
-  if (admin) acts.push(`<button data-a="assign" data-id="${a.id}">👤 Assign to…</button>`);
-  if (admin || a.hid === me || a.by === me) acts.push(`<button class="danger" data-a="cancel" data-id="${a.id}">🗑 Cancel</button>`);
+  // Same five buttons on every card, always in the same order; ones you can't use right now are greyed out.
+  const mine = a.hid === me, canCancel = admin || mine || a.by === me;
+  const btn = (act, label, ok, cls = '', why = '') => ok
+    ? `<button class="${cls}" data-a="${act}" data-id="${a.id}">${label}</button>`
+    : `<button class="off ${cls}" disabled title="${why}">${label}</button>`;
+  const acts = [
+    btn('take', "✋ I'll take it", !a.hid, !a.hid ? 'main' : '', 'Someone is already taking it'),
+    btn('pass', '↪️ Pass to…', mine, '', 'Only the person taking it can pass it'),
+    btn('assign', '👤 Assign to…', admin, '', 'Admins only'),
+    btn('done', '✅ Done', mine || admin, '', 'Only the person taking it or an admin'),
+    btn('cancel', '🗑 Cancel', canCancel, 'danger', 'Only the person who added it, the person taking it, or an admin'),
+  ];
   const tag = x => esc(x[1]) + (String(x[0]).startsWith('fam:') ? ' <small>(not on the bot)</small>' : '');
   const others = M.filter(x => x[0] !== me).map(x => `<button data-a="passto" data-id="${a.id}" data-to="${x[0]}">${tag(x)}</button>`).join('');
   const everyone = M.map(x => `<button data-a="assignto" data-id="${a.id}" data-to="${x[0]}">${tag(x)}</button>`).join('');
   return `<div class="ap"><div class="row"><div class="when"><div class="m">${DOW[d.getDay()]}</div><div class="n">${d.getDate()}</div><div class="t">${MON[d.getMonth()]} · ${t12(a.time)}</div></div>
     <div class="body"><div class="w">${esc(a.who)}</div><div class="x">${esc(a.what) || '(no details)'}</div>${who}${pass}</div></div>
-    ${req}${acts.length ? `<div class="acts">${acts.join('')}</div>` : ''}
+    ${req}<div class="acts cardacts">${acts.join('')}</div>
     <div class="pick" id="pick-${a.id}"><div class="sub" style="width:100%;margin:0">Pass to:</div>${others || '<span class="sub">Nobody else in the family list yet.</span>'}</div>
     <div class="pick" id="asg-${a.id}"><div class="sub" style="width:100%;margin:0">Who is taking ${a.who === 'Mom' ? 'her' : 'him'}? (on their behalf)</div>${everyone}</div></div>`;
 }
