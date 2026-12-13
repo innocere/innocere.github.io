@@ -21,6 +21,7 @@ h1{font-size:20px;margin:0 0 2px}
 .item button{flex:none;border:none;background:var(--bg);color:var(--link);border-radius:9px;padding:8px 10px;font-size:13px;font-weight:600}
 .item button.del{color:var(--red)}
 .copied{background:var(--greenbg)!important;color:var(--green)!important}
+.grp{font-size:13px;color:var(--hint);text-transform:uppercase;letter-spacing:.03em;margin:16px 0 6px;font-weight:600}
 .empty{color:var(--hint);text-align:center;padding:16px}
 .form{background:var(--sec);border-radius:14px;padding:12px;margin-top:14px}
 .lbl{font-size:12px;color:var(--hint);margin:10px 0 4px;text-transform:uppercase;letter-spacing:.03em}
@@ -33,7 +34,7 @@ input{width:100%;padding:11px;border-radius:10px;border:none;background:var(--bg
 </head>
 <body>
 <h1>Family info</h1>
-<div class="sub">Tap Copy to copy a number.</div>
+<div class="sub">Tap Copy to copy a number, Open to see a report.</div>
 <div class="tabs" id="tabs"><button data-w="Dad">👴 Dad</button><button data-w="Mom">👵 Mom</button></div>
 <div id="list"></div>
 <div class="form">
@@ -70,23 +71,49 @@ async function load(){
   I = JSON.parse(await new Response(st).text());
 }
 
+const MONS = {jan:0,feb:1,mar:2,apr:3,may:4,jun:5,jul:6,aug:7,sep:8,oct:9,nov:10,dec:11};
+function age(v){   // "1943 Jul 01" or "1943-07-01" -> " · 83 years old"
+  let m = String(v).match(/(\d{4})[ -]([A-Za-z]{3}|\d{1,2})[a-z]*[ -](\d{1,2})/);
+  if (!m) return '';
+  const y = +m[1], mo = isNaN(+m[2]) ? MONS[m[2].toLowerCase()] : +m[2] - 1, d = +m[3];
+  if (mo === undefined) return '';
+  const t = new Date(); let a = t.getFullYear() - y;
+  if (t.getMonth() < mo || (t.getMonth() === mo && t.getDate() < d)) a--;
+  return ` <span style="color:var(--hint);font-weight:400">· ${a} years old</span>`;
+}
+
+const isLink = v => v && typeof v === 'object' && v.link;
+const isGroup = v => v && typeof v === 'object' && !v.link;
+const driveUrl = v => v.doc ? `https://docs.google.com/document/d/${v.link}/edit` : `https://drive.google.com/file/d/${v.link}/view`;
+function openUrl(u){ if (tg && tg.openLink) tg.openLink(u); else window.open(u, '_blank'); }
+
+function row(k, v, delOk){
+  if (isLink(v)) return `<div class="item"><div class="txt"><div class="v">📄 ${esc(k)}</div></div>
+     <button data-open="${esc(driveUrl(v))}">Open</button></div>`;
+  return `<div class="item"><div class="txt"><div class="k">${esc(k)}</div><div class="v">${esc(v)}${/birth/i.test(k) ? age(v) : ''}</div></div>
+     <button data-copy="${esc(v)}">Copy</button>${delOk && admin ? `<button class="del" data-del="${esc(k)}">✕</button>` : ''}</div>`;
+}
+
 function draw(){
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.w === who));
   const items = Object.entries(I[who] || {});
   const L = document.getElementById('list');
-  L.innerHTML = items.length ? items.map(([k, v], i) =>
-    `<div class="item"><div class="txt"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>
-     <button data-c="${i}">Copy</button>${admin ? `<button class="del" data-d="${i}">✕</button>` : ''}</div>`).join('')
-    : `<div class="empty">Nothing saved for ${who} yet.</div>`;
-  L.querySelectorAll('button[data-c]').forEach(b => b.onclick = async () => {
-    const v = items[+b.dataset.c][1];
+  const flat = items.filter(([k, v]) => !isGroup(v)), groups = items.filter(([k, v]) => isGroup(v));
+  let html = flat.map(([k, v]) => row(k, v, true)).join('');
+  groups.forEach(([g, obj]) => {
+    html += `<h2 class="grp">${esc(g)}</h2>` + Object.entries(obj).map(([k, v]) => row(k, v, false)).join('');
+  });
+  L.innerHTML = items.length ? html : `<div class="empty">Nothing saved for ${who} yet.</div>`;
+  L.querySelectorAll('button[data-copy]').forEach(b => b.onclick = async () => {
+    const v = b.dataset.copy;
     try { await navigator.clipboard.writeText(v); } catch (e) {
       const t = document.createElement('textarea'); t.value = v; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove();
     }
     b.textContent = 'Copied'; b.classList.add('copied'); setTimeout(() => { b.textContent = 'Copy'; b.classList.remove('copied'); }, 1500);
   });
-  L.querySelectorAll('button[data-d]').forEach(b => b.onclick = () => {
-    const k = items[+b.dataset.d][0];
+  L.querySelectorAll('button[data-open]').forEach(b => b.onclick = () => openUrl(b.dataset.open));
+  L.querySelectorAll('button[data-del]').forEach(b => b.onclick = () => {
+    const k = b.dataset.del;
     if (confirm(`Remove "${k}" from ${who}'s info?`)) send({a: 'info_del', who, key: k});
   });
 }
