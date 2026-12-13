@@ -6,10 +6,10 @@
 <title>Family appointments</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-:root{--bg:var(--tg-theme-bg-color,#fff);--text:var(--tg-theme-text-color,#111);--hint:var(--tg-theme-hint-color,#888);--link:var(--tg-theme-link-color,#2a7ae2);--sec:var(--tg-theme-secondary-bg-color,#f2f2f5);--green:#2e9e5b;--greenbg:#e3f5ea;--red:#A32D2D;--redbg:#FCEBEB;--amber:#854F0B;--amberbg:#FAEEDA}
+:root{--bg:var(--tg-theme-bg-color,#fff);--text:var(--tg-theme-text-color,#111);--hint:var(--tg-theme-hint-color,#888);--link:var(--tg-theme-link-color,#2a7ae2);--btn:var(--tg-theme-button-color,#2a7ae2);--btntext:var(--tg-theme-button-text-color,#fff);--sec:var(--tg-theme-secondary-bg-color,#f2f2f5);--green:#2e9e5b;--greenbg:#e3f5ea;--red:#A32D2D;--redbg:#FCEBEB;--amber:#854F0B;--amberbg:#FAEEDA}
 *{box-sizing:border-box}
 body{max-width:520px;margin:0 auto;font:15px/1.4 -apple-system,system-ui,sans-serif;background:var(--bg);color:var(--text);padding:14px 14px 40px}
-h1{font-size:20px;margin:0 0 2px}
+h1{font-size:20px;margin:0 0 2px;display:flex;justify-content:space-between;align-items:center}
 .sub{color:var(--hint);font-size:13px;margin-bottom:12px}
 .cal{background:var(--sec);border-radius:14px;padding:10px}
 .head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
@@ -26,8 +26,9 @@ h1{font-size:20px;margin:0 0 2px}
 .dot{width:5px;height:5px;border-radius:50%;background:currentColor}
 .sec{margin-top:16px}
 .sec h2{font-size:13px;color:var(--hint);text-transform:uppercase;letter-spacing:.03em;margin:0 0 6px;font-weight:600}
-.ap{display:flex;gap:10px;background:var(--sec);border-radius:12px;padding:11px 12px;margin-bottom:6px}
-.when{flex:none;width:54px;text-align:center;border-radius:10px;background:var(--bg);padding:4px 0}
+.ap{background:var(--sec);border-radius:12px;padding:11px 12px;margin-bottom:8px}
+.row{display:flex;gap:10px}
+.when{flex:none;width:58px;text-align:center;border-radius:10px;background:var(--bg);padding:4px 0}
 .when .m{font-size:11px;color:var(--hint);text-transform:uppercase}
 .when .n{font-size:20px;font-weight:700;line-height:1.1}
 .when .t{font-size:11px;color:var(--hint)}
@@ -37,39 +38,90 @@ h1{font-size:20px;margin:0 0 2px}
 .pill{display:inline-block;margin-top:4px;font-size:12px;padding:3px 8px;border-radius:8px;background:var(--greenbg);color:var(--green);font-weight:600}
 .pill.no{background:var(--redbg);color:var(--red)}
 .pill.pass{background:var(--amberbg);color:var(--amber);margin-left:4px}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.acts button,.addbtn{border:none;border-radius:10px;padding:9px 12px;font-size:14px;font-weight:600;background:var(--bg);color:var(--link)}
+.acts button.main{background:var(--btn);color:var(--btntext)}
+.acts button.danger{color:var(--red)}
+.addbtn{background:var(--greenbg);color:var(--green);font-size:14px;padding:7px 12px}
+.pick{display:none;margin-top:8px}
+.pick.on{display:flex;flex-wrap:wrap;gap:6px}
+.pick button{border:1.5px solid var(--link);background:var(--bg);color:var(--link);border-radius:10px;padding:8px 12px;font-size:14px}
 .empty{color:var(--hint);text-align:center;padding:16px}
 .foot{color:var(--hint);font-size:12px;text-align:center;margin-top:14px}
+/* add form */
+.form{background:var(--sec);border-radius:14px;padding:12px}
+.lbl{font-size:12px;color:var(--hint);margin:12px 0 4px;text-transform:uppercase;letter-spacing:.03em}
+.lbl:first-child{margin-top:0}
+.seg{display:flex;gap:6px}
+.seg button{flex:1;border:1.5px solid transparent;background:var(--bg);color:var(--text);border-radius:10px;padding:11px 8px;font-size:15px;font-weight:600}
+.seg button.on{border-color:var(--green);background:var(--greenbg);color:var(--green)}
+input,textarea{width:100%;padding:11px;border-radius:10px;border:none;background:var(--bg);color:var(--text);font-size:16px;font-family:inherit}
+textarea{min-height:80px;resize:vertical}
+.go{width:100%;margin-top:16px;padding:14px;border:none;border-radius:12px;background:var(--btn);color:var(--btntext);font-size:16px;font-weight:600}
+.go:disabled{opacity:.4}
+.back{border:none;background:none;color:var(--link);font-size:15px;padding:0 0 10px}
+.err{color:var(--red);font-size:13px;margin-top:8px;min-height:1em}
 </style>
 </head>
 <body>
-<h1>Family appointments</h1>
-<div class="sub" id="sub"></div>
-<div class="cal">
-  <div class="head"><button class="nav" id="prev">‹</button><b id="mon"></b><button class="nav" id="next">›</button></div>
-  <div class="grid" id="grid"></div>
+<div id="calView">
+  <h1><span>Family appointments</span><button class="addbtn" id="openAdd">＋ Add</button></h1>
+  <div class="sub" id="sub"></div>
+  <div class="cal">
+    <div class="head"><button class="nav" id="prev">‹</button><b id="mon"></b><button class="nav" id="next">›</button></div>
+    <div class="grid" id="grid"></div>
+  </div>
+  <div class="sec"><h2 id="listTitle">Coming up</h2><div id="list"></div></div>
+  <div class="foot">Green: someone is taking them. Red: nobody yet.</div>
 </div>
-<div class="sec"><h2 id="listTitle">Coming up</h2><div id="list"></div></div>
-<div class="foot">Green: someone is taking them. Red: nobody yet.<br>To take, pass or add an appointment, use the buttons in the chat.</div>
+
+<div id="addView" style="display:none">
+  <button class="back" id="backCal">‹ Calendar</button>
+  <h1><span>New appointment</span></h1>
+  <div class="sub">Everyone in the family will get it with an "I'll take it" button.</div>
+  <div class="form">
+    <div class="lbl">For</div>
+    <div class="seg" id="who"><button data-v="Dad" class="on">👴 Dad</button><button data-v="Mom">👵 Mom</button></div>
+    <div class="lbl">Date</div>
+    <input type="date" id="date">
+    <div class="lbl">Time</div>
+    <input type="time" id="time" step="300">
+    <div class="lbl">Doctor, clinic, reason</div>
+    <textarea id="what" placeholder="Dr Haddad, cardiology, Jewish General"></textarea>
+    <div class="err" id="err"></div>
+  </div>
+  <button class="go" id="save">Add appointment</button>
+</div>
+
 <script>
 const tg = window.Telegram && Telegram.WebApp; if (tg) { tg.ready(); tg.expand(); }
+const inTg = !!(tg && tg.initData !== undefined && tg.sendData);
 const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-let A = [], updated = '', view = new Date(), sel = null;
+let A = [], M = [], me = '', admin = false, updated = '', view = new Date(), sel = null, mode = '';
 const pad = n => String(n).padStart(2,'0');
 const key = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const esc = s => String(s||'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function t12(hm){ let [h,m]=hm.split(':').map(Number); const ap=h>=12?'pm':'am'; h=h%12||12; return m?`${h}:${pad(m)}${ap}`:`${h}${ap}`; }
+function send(obj){
+  // Telegram only lets the page send back when it was opened from the buttons under the message box.
+  if (tg && tg.initDataUnsafe && tg.initDataUnsafe.query_id) { alert('To change appointments, open the calendar with the 📅 Upcoming button under the message box.'); return; }
+  if (tg && tg.sendData) tg.sendData(JSON.stringify(obj)); else alert('Open this from the Telegram bot.');
+}
 
 async function load(){
-  let b = (new URLSearchParams(location.search).get('z') || '').replace(/-/g,'+').replace(/_/g,'/');
+  const q = new URLSearchParams(location.search);
+  mode = q.get('m') || '';
+  let b = (q.get('z') || '').replace(/-/g,'+').replace(/_/g,'/');
   if (!b) return;
   b += '='.repeat((4 - b.length % 4) % 4);
   const bytes = Uint8Array.from(atob(b), c => c.charCodeAt(0));
   const st = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
   const d = JSON.parse(await new Response(st).text());
-  updated = d.u || '';
-  // a: [date, time, for, what, holder, passTo]
-  A = (d.a || []).map(x => ({date:x[0], time:x[1], who:x[2], what:x[3], holder:x[4], pass:x[5]}))
+  updated = d.u || ''; me = d.me || ''; admin = !!d.adm;
+  M = d.m || [];   // [[id, name], ...]
+  // a: [id, date, time, for, what, holderId, holderName, passName, createdBy]
+  A = (d.a || []).map(x => ({id:x[0], date:x[1], time:x[2], who:x[3], what:x[4], hid:x[5], holder:x[6], pass:x[7], by:x[8]}))
                 .sort((p,q) => (p.date+p.time).localeCompare(q.date+q.time));
 }
 
@@ -96,17 +148,53 @@ function card(a){
   const d = new Date(a.date+'T12:00');
   const who = a.holder ? `<span class="pill">🚗 ${esc(a.holder)}</span>` : '<span class="pill no">⚠️ Nobody yet</span>';
   const pass = a.pass ? `<span class="pill pass">asked ${esc(a.pass)}</span>` : '';
-  return `<div class="ap"><div class="when"><div class="m">${DOW[d.getDay()]}</div><div class="n">${d.getDate()}</div><div class="t">${MON[d.getMonth()]} · ${t12(a.time)}</div></div>
-    <div class="body"><div class="w">${esc(a.who)}</div><div class="x">${esc(a.what) || '(no details)'}</div>${who}${pass}</div></div>`;
+  const acts = [];
+  if (!a.hid) acts.push(`<button class="main" data-a="take" data-id="${a.id}">✋ I'll take it</button>`);
+  if (a.hid === me) acts.push(`<button data-a="pass" data-id="${a.id}">↪️ Pass to…</button>`, `<button data-a="done" data-id="${a.id}">✅ Done</button>`);
+  if (admin || a.hid === me || a.by === me) acts.push(`<button class="danger" data-a="cancel" data-id="${a.id}">🗑 Cancel</button>`);
+  const others = M.filter(x => x[0] !== me).map(x => `<button data-a="passto" data-id="${a.id}" data-to="${x[0]}">${esc(x[1])}</button>`).join('');
+  return `<div class="ap"><div class="row"><div class="when"><div class="m">${DOW[d.getDay()]}</div><div class="n">${d.getDate()}</div><div class="t">${MON[d.getMonth()]} · ${t12(a.time)}</div></div>
+    <div class="body"><div class="w">${esc(a.who)}</div><div class="x">${esc(a.what) || '(no details)'}</div>${who}${pass}</div></div>
+    ${acts.length ? `<div class="acts">${acts.join('')}</div>` : ''}
+    <div class="pick" id="pick-${a.id}">${others || '<span class="sub">Nobody else in the family list yet.</span>'}</div></div>`;
 }
 
 function drawList(){
   const items = sel ? A.filter(a => a.date === sel) : A;
   document.getElementById('listTitle').textContent = sel ? new Date(sel+'T12:00').toDateString() : 'Coming up';
-  document.getElementById('list').innerHTML = items.length ? items.map(card).join('') : '<div class="empty">No upcoming appointments.</div>';
+  const L = document.getElementById('list');
+  L.innerHTML = items.length ? items.map(card).join('') : '<div class="empty">No upcoming appointments.</div>';
+  L.querySelectorAll('button[data-a]').forEach(b => b.onclick = () => {
+    const a = b.dataset.a, id = b.dataset.id;
+    if (a === 'pass') { document.getElementById('pick-'+id).classList.toggle('on'); return; }
+    if (a === 'cancel' && !confirm('Cancel this appointment for everyone?')) return;
+    send({a, id, to: b.dataset.to || ''});
+  });
 }
 
 function draw(){ drawCal(); drawList(); }
+
+function showAdd(on){
+  document.getElementById('calView').style.display = on ? 'none' : '';
+  document.getElementById('addView').style.display = on ? '' : 'none';
+  if (on) { const dt = document.getElementById('date'); if (!dt.value) dt.value = key(new Date(Date.now()+86400000)); }
+}
+document.getElementById('openAdd').onclick = () => showAdd(true);
+document.getElementById('backCal').onclick = () => showAdd(false);
+document.querySelectorAll('#who button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#who button').forEach(x => x.classList.remove('on')); b.classList.add('on');
+});
+document.getElementById('save').onclick = () => {
+  const date = document.getElementById('date').value, time = document.getElementById('time').value;
+  const what = document.getElementById('what').value.trim();
+  const who = document.querySelector('#who button.on').dataset.v;
+  const err = document.getElementById('err');
+  if (!date) return err.textContent = 'Pick the date.';
+  if (!time) return err.textContent = 'Pick the time.';
+  if (new Date(`${date}T${time}`) < new Date()) return err.textContent = 'That time is in the past.';
+  if (!what) return err.textContent = 'Write the doctor, clinic or reason.';
+  send({a: 'add', who, date, time, what});
+};
 document.getElementById('prev').onclick = () => { view = new Date(view.getFullYear(), view.getMonth()-1, 1); draw(); };
 document.getElementById('next').onclick = () => { view = new Date(view.getFullYear(), view.getMonth()+1, 1); draw(); };
 
@@ -115,7 +203,8 @@ load().then(() => {
   document.getElementById('sub').textContent =
     `${A.length} upcoming` + (open ? ` · ${open} still need someone` : ' · all covered') + (updated ? ` · as of ${updated}` : '');
   draw();
-}).catch(e => { document.getElementById('sub').textContent = 'Could not read the appointments. Open it again from the chat.'; });
+  if (mode === 'add') showAdd(true);
+}).catch(e => { document.getElementById('sub').textContent = 'Could not read the appointments. Open it again from the chat.'; if (mode === 'add') showAdd(true); });
 </script>
 </body>
 </html>
