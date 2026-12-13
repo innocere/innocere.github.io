@@ -74,6 +74,17 @@ function send(obj){
   if (tg && tg.sendData) tg.sendData(JSON.stringify(obj)); else alert('Open this from the Telegram bot.');
 }
 
+async function keystream(k, n){
+  const ck = await crypto.subtle.importKey('raw', k, {name: 'HMAC', hash: 'SHA-256'}, false, ['sign']);
+  const blocks = await Promise.all(Array.from({length: Math.ceil(n / 32)}, (_, i) => {
+    const ctr = new Uint8Array(4); new DataView(ctr.buffer).setUint32(0, i);
+    return crypto.subtle.sign('HMAC', ck, ctr);
+  }));
+  const out = new Uint8Array(n);
+  blocks.forEach((b, i) => out.set(new Uint8Array(b).subarray(0, Math.min(32, n - i * 32)), i * 32));
+  return out;
+}
+
 async function load(){
   const q = new URLSearchParams(location.search);
   who = ['Mom', 'Hospital'].includes(q.get('w')) ? q.get('w') : 'Dad';
@@ -84,8 +95,9 @@ async function load(){
   const z = q.get('z');
   if (!km || !z) throw new Error('no key');
   const c = b64(z), k = b64(km[1]);
-  if (k.length < c.length) throw new Error('short key');
-  const plain = c.map((x, i) => x ^ k[i]);
+  // Short key: the pad is HMAC-SHA256(key, block number), so the link stays half the size.
+  const pad = k.length >= c.length ? k : await keystream(k, c.length);
+  const plain = c.map((x, i) => x ^ pad[i]);
   const st = new Blob([plain]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
   I = JSON.parse(await new Response(st).text());
 }
