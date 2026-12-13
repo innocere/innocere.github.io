@@ -50,8 +50,8 @@ input{width:100%;padding:11px;border-radius:10px;border:none;background:var(--bg
 </style>
 </head>
 <body>
-<h1>Family info</h1>
-<div class="sub">Press and hold a line, then let go, to copy it. Tap Open to see a report.</div>
+<h1 id="ttl">Family info</h1>
+<div class="sub" id="sub">Press and hold a line, then let go, to copy it. Tap Open to see a report.</div>
 <div class="tabs" id="tabs"><button data-w="Dad">👴 Dad</button><button data-w="Mom">👵 Mom</button></div>
 <div id="list"></div>
 <div class="form">
@@ -76,7 +76,8 @@ function send(obj){
 
 async function load(){
   const q = new URLSearchParams(location.search);
-  who = q.get('w') === 'Mom' ? 'Mom' : 'Dad';
+  who = ['Mom', 'Hospital'].includes(q.get('w')) ? q.get('w') : 'Dad';
+  if (who === 'Hospital') hospMode();
   admin = q.get('a') === '1';
   // The details travel encrypted. The key is after the # in the link, which never leaves the phone.
   const km = (location.hash || '').match(/(?:^#|[&?#])k=([A-Za-z0-9_-]+)/);
@@ -137,22 +138,29 @@ function held(el){   // press and hold: copy (admins can also remove their own l
   copyText(v); el.classList.add('copied'); setTimeout(() => el.classList.remove('copied'), 700); toast('Copied: ' + k);
 }
 
+function hospMode(){   // the 🏥 button: one page about Dad's hospital stay, everything open
+  document.getElementById('tabs').style.display = 'none';
+  document.getElementById('ttl').textContent = "🏥 Dad's hospitalization";
+  document.getElementById('sub').textContent = 'What was done and what comes next. Tap a filter to narrow a list; press and hold a line to copy it.';
+  document.title = "Dad's hospitalization";
+}
+
 function draw(){
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.w === who));
   const items = Object.entries(I[who] || {});
   const L = document.getElementById('list');
   const flat = items.filter(([k, v]) => !isGroup(v)), groups = items.filter(([k, v]) => isGroup(v));
-  let html = flat.length ? `<details class="grpbox" open><summary><span>Basics: ID, allergies, doctors</span><span class="cnt">${flat.length} ›</span></summary>`
+  let html = flat.length ? `<details class="grpbox" open><summary><span>${who === 'Hospital' ? 'Summary' : 'Basics: ID, allergies, doctors'}</span><span class="cnt">${flat.length} ›</span></summary>`
              + flat.map(([k, v]) => row(k, v, true)).join('') + '</details>' : '';
   groups.forEach(([g, obj]) => {
     const ents = Object.entries(obj), n = ents.length;
     const types = [...new Set(ents.map(([k, v]) => v && v.t).filter(Boolean))];
     const chips = types.length > 1 ? `<div class="chips" data-g="${esc(g)}"><button class="chip on" data-t="">All</button>`
         + types.map(t => `<button class="chip" data-t="${esc(t)}">${esc(t)} <small>${ents.filter(([k, v]) => v && v.t === t).length}</small></button>`).join('') + '</div>' : '';
-    html += `<details class="grpbox"><summary><span>${esc(g)}</span><span class="cnt">${n} ›</span></summary>${chips}`
+    html += `<details class="grpbox"${who === 'Hospital' ? ' open' : ''}><summary><span>${esc(g)}</span><span class="cnt">${n} ›</span></summary>${chips}`
           + ents.map(([k, v]) => `<div class="fi" data-t="${esc((v && v.t) || '')}">${row(k, v, false)}</div>`).join('') + '</details>';
   });
-  L.innerHTML = items.length ? html : `<div class="empty">Nothing saved for ${who} yet.</div>`;
+  L.innerHTML = items.length ? html : `<div class="empty">Nothing saved ${who === 'Hospital' ? 'about the hospital stay' : 'for ' + who} yet.</div>`;
   L.querySelectorAll('.hold').forEach(el => {
     // Phones only allow copying inside the finger-lift event, so the hold arms it and the lift copies.
     let t = null, ready = false;
