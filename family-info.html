@@ -20,6 +20,12 @@ h1{font-size:20px;margin:0 0 2px}
 .item .txt{flex:1;min-width:0}
 .item button{flex:none;border:none;background:var(--bg);color:var(--link);border-radius:9px;padding:8px 10px;font-size:13px;font-weight:600}
 .item button.del{color:var(--red)}
+.hold{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:transform .12s, background .12s}
+.hold.pressing{transform:scale(.98)}
+.hold.armed{background:var(--greenbg)}
+.item.copied{background:var(--greenbg)}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:rgba(0,0,0,.82);color:#fff;padding:9px 16px;border-radius:20px;font-size:14px;opacity:0;transition:all .2s;pointer-events:none;z-index:9}
+#toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
 .copied{background:var(--greenbg)!important;color:var(--green)!important}
 .grpbox{margin:0 0 10px}
 .chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;-webkit-overflow-scrolling:touch}
@@ -45,7 +51,7 @@ input{width:100%;padding:11px;border-radius:10px;border:none;background:var(--bg
 </head>
 <body>
 <h1>Family info</h1>
-<div class="sub">Tap Copy to copy a number, Open to see a report.</div>
+<div class="sub">Press and hold a line, then let go, to copy it. Tap Open to see a report.</div>
 <div class="tabs" id="tabs"><button data-w="Dad">👴 Dad</button><button data-w="Mom">👵 Mom</button></div>
 <div id="list"></div>
 <div class="form">
@@ -56,6 +62,7 @@ input{width:100%;padding:11px;border-radius:10px;border:none;background:var(--bg
   <div class="err" id="err"></div>
   <button class="go" id="save">Save</button>
 </div>
+<div id="toast"></div>
 <button class="alt" id="chat">Send it to me in the chat</button>
 <script>
 const tg = window.Telegram && Telegram.WebApp; if (tg) { tg.ready(); tg.expand(); }
@@ -105,8 +112,29 @@ function row(k, v, delOk){
      <button data-open="${esc(driveUrl(v))}">📄 Open</button></div>`;
   if (isLink(v)) return `<div class="item"><div class="txt"><div class="v">📄 ${esc(k)}</div></div>
      <button data-open="${esc(driveUrl(v))}">Open</button></div>`;
-  return `<div class="item"><div class="txt"><div class="k">${esc(k)}</div><div class="v">${esc(v)}${/birth/i.test(k) ? age(v) : ''}</div></div>
-     <button data-copy="${esc(v)}">Copy</button>${delOk && admin ? `<button class="del" data-del="${esc(k)}">✕</button>` : ''}</div>`;
+  return `<div class="item hold" data-copy="${esc(v)}" data-key="${esc(k)}" data-del="${delOk ? 1 : ''}"><div class="txt"><div class="k">${esc(k)}</div><div class="v">${esc(v)}${/birth/i.test(k) ? age(v) : ''}</div></div></div>`;
+}
+
+async function copyText(v){
+  try { await navigator.clipboard.writeText(v); } catch (e) {
+    const t = document.createElement('textarea'); t.value = v; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove();
+  }
+}
+function toast(msg){
+  const el = document.getElementById('toast'); el.textContent = msg; el.classList.add('on');
+  clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove('on'), 1400);
+}
+function held(el){   // press and hold: copy (admins can also remove their own lines)
+  const v = el.dataset.copy, k = el.dataset.key;
+  if (admin && el.dataset.del && tg && tg.showPopup) {
+    tg.showPopup({title: k, message: v.slice(0, 200), buttons: [{id: 'copy', type: 'default', text: 'Copy'},
+      {id: 'del', type: 'destructive', text: 'Remove'}, {type: 'cancel'}]}, id => {
+      if (id === 'copy') { copyText(v); toast('Copied'); }
+      if (id === 'del') send({a: 'info_del', who, key: k});
+    });
+    return;
+  }
+  copyText(v); el.classList.add('copied'); setTimeout(() => el.classList.remove('copied'), 700); toast('Copied: ' + k);
 }
 
 function draw(){
@@ -125,12 +153,19 @@ function draw(){
           + ents.map(([k, v]) => `<div class="fi" data-t="${esc((v && v.t) || '')}">${row(k, v, false)}</div>`).join('') + '</details>';
   });
   L.innerHTML = items.length ? html : `<div class="empty">Nothing saved for ${who} yet.</div>`;
-  L.querySelectorAll('button[data-copy]').forEach(b => b.onclick = async () => {
-    const v = b.dataset.copy;
-    try { await navigator.clipboard.writeText(v); } catch (e) {
-      const t = document.createElement('textarea'); t.value = v; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove();
-    }
-    b.textContent = 'Copied'; b.classList.add('copied'); setTimeout(() => { b.textContent = 'Copy'; b.classList.remove('copied'); }, 1500);
+  L.querySelectorAll('.hold').forEach(el => {
+    // Phones only allow copying inside the finger-lift event, so the hold arms it and the lift copies.
+    let t = null, ready = false;
+    const start = () => { ready = false; el.classList.add('pressing');
+      t = setTimeout(() => { t = null; ready = true; el.classList.add('armed');
+        if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred('medium'); }, 450); };
+    const cancel = () => { if (t) clearTimeout(t); t = null; ready = false; el.classList.remove('pressing', 'armed'); };
+    const end = e => { const go = ready; cancel(); if (go) { if (e.cancelable) e.preventDefault(); held(el); } };
+    el.addEventListener('touchstart', start, {passive: true});
+    el.addEventListener('touchmove', cancel, {passive: true});
+    el.addEventListener('touchend', end); el.addEventListener('touchcancel', cancel);
+    el.addEventListener('mousedown', start); el.addEventListener('mouseup', end); el.addEventListener('mouseleave', cancel);
+    el.addEventListener('contextmenu', e => e.preventDefault());
   });
   L.querySelectorAll('.chips').forEach(box => box.querySelectorAll('.chip').forEach(c => c.onclick = () => {
     box.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === c));
