@@ -8,7 +8,7 @@
 <style>
 :root{--bg:var(--tg-theme-bg-color,#fff);--text:var(--tg-theme-text-color,#111);--hint:var(--tg-theme-hint-color,#888);--link:var(--tg-theme-link-color,#2a7ae2);--btn:var(--tg-theme-button-color,#2a7ae2);--btntext:var(--tg-theme-button-text-color,#fff);--sec:var(--tg-theme-secondary-bg-color,#f2f2f5);--green:#2e9e5b;--greenbg:#e3f5ea;--red:#A32D2D;--redbg:#FCEBEB}
 *{box-sizing:border-box}
-body{max-width:520px;margin:0 auto;font:15px/1.4 -apple-system,system-ui,sans-serif;background:var(--bg);color:var(--text);padding:14px 14px 40px}
+body{max-width:520px;margin:0 auto;font:15px/1.4 -apple-system,system-ui,sans-serif;background:var(--bg);color:var(--text);padding:14px 14px 90px}
 h1{font-size:20px;margin:0 0 2px}
 .sub{color:var(--hint);font-size:13px;margin-bottom:12px}
 .tabs{display:flex;background:var(--sec);border-radius:11px;padding:3px;margin-bottom:12px}
@@ -49,6 +49,16 @@ input{width:100%;padding:11px;border-radius:10px;border:none;background:var(--bg
 .item .tick{flex:none;width:30px;height:30px;border-radius:50%;border:2px solid var(--hint);background:none!important;padding:0!important;font-size:17px!important;line-height:26px;color:#fff!important;text-align:center}
 .item.done .tick{background:var(--green)!important;border-color:var(--green)}
 .item.done .v{text-decoration:line-through;color:var(--hint);font-weight:500}
+.drag{flex:none;color:var(--hint);font-size:17px;font-weight:700;padding:8px 2px 8px 6px;touch-action:none;cursor:grab;letter-spacing:-4px;user-select:none;-webkit-user-select:none}
+.fi.dragging .item{box-shadow:0 6px 18px rgba(0,0,0,.22);transform:scale(1.02);position:relative;z-index:5}
+.addrow{width:100%;border:1.5px dashed var(--hint);background:none;color:var(--link);border-radius:12px;padding:10px;font-size:14px;font-weight:600;margin:2px 0 8px}
+#sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;z-index:20}
+#sheet.on{display:flex}
+#sheet .sc{background:var(--bg);width:100%;max-width:520px;margin:0 auto;border-radius:16px 16px 0 0;padding:16px 14px calc(16px + env(safe-area-inset-bottom))}
+#sheet .eh{font-size:18px;font-weight:700}
+#sheet .hint{color:var(--hint);font-size:12px;margin-top:6px}
+textarea{width:100%;padding:11px;border-radius:10px;border:none;background:var(--sec);color:var(--text);font:16px/1.4 -apple-system,system-ui,sans-serif;resize:vertical}
+#sheet input{background:var(--sec)}
 #savebar{position:fixed;left:0;right:0;bottom:0;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:var(--bg);box-shadow:0 -2px 10px rgba(0,0,0,.12);display:none;z-index:8}
 #savebar button{width:100%;max-width:520px;display:block;margin:0 auto;padding:13px;border:none;border-radius:12px;background:var(--green);color:#fff;font-size:16px;font-weight:700}
 .err{color:var(--red);font-size:13px;margin-top:8px;min-height:1em}
@@ -56,7 +66,7 @@ input{width:100%;padding:11px;border-radius:10px;border:none;background:var(--bg
 </head>
 <body>
 <h1 id="ttl">Family info</h1>
-<div class="sub" id="sub">Press and hold a line, then let go, to copy it. Tap Open to see a report.</div>
+<div class="sub" id="sub">Tap a line to edit it. Press and hold to copy. Drag ⋮⋮ to move it. Tap Open to see a report.</div>
 <div class="tabs" id="tabs"><button data-w="Dad">👴 Dad</button><button data-w="Mom">👵 Mom</button></div>
 <div id="list"></div>
 <div class="form">
@@ -68,6 +78,15 @@ input{width:100%;padding:11px;border-radius:10px;border:none;background:var(--bg
   <button class="go" id="save">Save</button>
 </div>
 <div id="toast"></div>
+<div id="sheet"><div class="sc">
+  <div class="eh" id="ehead">Edit</div>
+  <div class="lbl">Title</div><input id="ek">
+  <div class="lbl">Text</div><textarea id="ev" rows="5"></textarea>
+  <div class="hint" id="enote"></div><div class="err" id="eerr"></div>
+  <button class="go" id="esave">Save</button>
+  <button class="alt" id="edel" style="color:var(--red)">Remove</button>
+  <button class="alt" id="ecancel">Cancel</button>
+</div></div>
 <div id="savebar"><button id="saveticks">Save</button></div>
 <button class="alt" id="chat">Send it to me in the chat</button>
 <script>
@@ -127,17 +146,14 @@ const isNote = v => v && typeof v === 'object' && !v.link && v.text !== undefine
 const driveUrl = v => v.doc ? `https://docs.google.com/document/d/${v.link}/edit` : `https://drive.google.com/file/d/${v.link}/view`;
 function openUrl(u){ if (tg && tg.openLink) tg.openLink(u); else window.open(u, '_blank'); }
 
-function row(k, v, delOk, tick){
-  if (tick) {
-    const on = k in ticks ? ticks[k] : !!(v && v.done);
-    return `<div class="item hold${on ? ' done' : ''}" data-copy="${esc(v.text || '')}" data-key="${esc(k)}" data-del=""><button class="tick" data-tick="${esc(k)}">${on ? '✓' : ''}</button><div class="txt"><div class="k">${esc(k)}</div><div class="v">${esc(v.text || '')}</div></div></div>`;
-  }
-  if (isNote(v)) v = v.text;
-  if (isLink(v) && v.text) return `<div class="item hold" data-copy="${esc(v.text)}" data-key="${esc(k)}" data-del=""><div class="txt"><div class="k">${esc(k)}</div><div class="v">${esc(v.text)}</div></div>
-     <button data-open="${esc(driveUrl(v))}">📄 Open</button></div>`;
-  if (isLink(v)) return `<div class="item"><div class="txt"><div class="v">📄 ${esc(k)}</div></div>
-     <button data-open="${esc(driveUrl(v))}">Open</button></div>`;
-  return `<div class="item hold" data-copy="${esc(v)}" data-key="${esc(k)}" data-del="${delOk ? 1 : ''}"><div class="txt"><div class="k">${esc(k)}</div><div class="v">${esc(v)}${/birth/i.test(k) ? age(v) : ''}</div></div></div>`;
+function row(k, v, g, tick){
+  const val = v && typeof v === 'object' ? (v.text || '') : String(v);
+  const on = tick && (k in ticks ? ticks[k] : !!(v && v.done));
+  const circ = tick ? `<button class="tick" data-tick="${esc(k)}">${on ? '✓' : ''}</button>` : '';
+  const open = isLink(v) ? `<button data-open="${esc(driveUrl(v))}">${v.text ? '📄 Open' : 'Open'}</button>` : '';
+  const body = isLink(v) && !v.text ? `<div class="v">📄 ${esc(k)}</div>`
+             : `<div class="k">${esc(k)}</div><div class="v">${esc(val)}${/birth/i.test(k) ? age(val) : ''}</div>`;
+  return `<div class="fi" data-t="${esc((v && v.t) || '')}" data-g="${esc(g)}" data-key="${esc(k)}"><div class="item hold${on ? ' done' : ''}" data-copy="${esc(val || k)}" data-key="${esc(k)}" data-g="${esc(g)}">${circ}<div class="txt">${body}</div>${open}<span class="drag" aria-label="Drag to move">⋮⋮</span></div></div>`;
 }
 
 async function copyText(v){
@@ -149,17 +165,64 @@ function toast(msg){
   const el = document.getElementById('toast'); el.textContent = msg; el.classList.add('on');
   clearTimeout(toast._t); toast._t = setTimeout(() => el.classList.remove('on'), 1400);
 }
-function held(el){   // press and hold: copy (admins can also remove their own lines)
+function held(el){   // press and hold: copy
   const v = el.dataset.copy, k = el.dataset.key;
-  if (admin && el.dataset.del && tg && tg.showPopup) {
-    tg.showPopup({title: k, message: v.slice(0, 200), buttons: [{id: 'copy', type: 'default', text: 'Copy'},
-      {id: 'del', type: 'destructive', text: 'Remove'}, {type: 'cancel'}]}, id => {
-      if (id === 'copy') { copyText(v); toast('Copied'); }
-      if (id === 'del') send({a: 'info_del', who, key: k});
-    });
-    return;
-  }
   copyText(v); el.classList.add('copied'); setTimeout(() => el.classList.remove('copied'), 700); toast('Copied: ' + k);
+}
+
+// ---- edit a line (tap) ----
+let ed = null;
+const getVal = (g, k) => { const c = g ? (I[who] || {})[g] : I[who]; return c ? c[k] : undefined; };
+function openEdit(g, k){
+  ed = {g, k};
+  const v = k ? getVal(g, k) : undefined;
+  document.getElementById('ehead').textContent = k ? 'Edit' : 'Add to ' + (g || (who === 'Hospital' ? 'Summary' : 'Basics'));
+  document.getElementById('ek').value = k || '';
+  document.getElementById('ev').value = v === undefined ? '' : (typeof v === 'object' ? (v.text || '') : String(v));
+  document.getElementById('enote').textContent = v && v.link ? 'The report link stays attached.' : '';
+  document.getElementById('edel').style.display = k && admin ? '' : 'none';
+  document.getElementById('eerr').textContent = '';
+  document.getElementById('sheet').classList.add('on');
+}
+function closeEdit(){ document.getElementById('sheet').classList.remove('on'); ed = null; }
+
+// ---- save everything changed on the page in one go ----
+let order = {};   // group -> keys in the new order
+function bar(){
+  const n = Object.keys(ticks).length + Object.keys(order).length;
+  document.getElementById('savebar').style.display = n ? 'block' : 'none';
+  document.getElementById('saveticks').textContent = 'Save changes';
+}
+function saveAll(edit){
+  const msg = {a: 'info_save', who, ticks: Object.keys(ticks).length ? {[TICK]: ticks} : {}, order, edit: edit || null};
+  if (JSON.stringify(msg).length > 4000) { alert('Too many changes at once. Save what you have, then do the rest.'); return; }
+  send(msg);
+}
+
+// ---- drag ⋮⋮ to reorder inside a section ----
+function initDrag(L){
+  L.querySelectorAll('.drag').forEach(h => h.addEventListener('pointerdown', e => {
+    e.preventDefault(); e.stopPropagation();
+    const fi = h.closest('.fi'), box = fi.parentElement;
+    fi.classList.add('dragging');   // listen on the window: moving the row in the page drops pointer capture
+    if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred('medium');
+    const move = ev => {
+      const sibs = [...box.querySelectorAll(':scope > .fi')].filter(x => x !== fi && x.style.display !== 'none');
+      const before = sibs.find(x => { const r = x.getBoundingClientRect(); return ev.clientY < r.top + r.height / 2; });
+      if (before) { if (fi.nextElementSibling !== before) box.insertBefore(fi, before); }
+      else if (sibs.length) sibs[sibs.length - 1].after(fi);
+      if (ev.clientY < 70) window.scrollBy(0, -14); else if (ev.clientY > innerHeight - 70) window.scrollBy(0, 14);
+    };
+    const up = () => {
+      fi.classList.remove('dragging');
+      window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+      const keys = [...box.querySelectorAll(':scope > .fi')].map(x => x.dataset.key);
+      const g = fi.dataset.g, was = Object.keys(g ? I[who][g] : I[who]).filter(k => keys.includes(k));
+      if (keys.join('\u0001') !== was.join('\u0001')) order[g] = keys; else delete order[g];
+      bar();
+    };
+    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+  }));
 }
 
 function hospMode(){   // the 🏥 button: one page about Dad's hospital stay, everything open
@@ -167,7 +230,7 @@ function hospMode(){   // the 🏥 button: one page about Dad's hospital stay, e
   document.getElementById('ttl').textContent = "🏥 Dad's hospitalization";
   document.title = "Dad's hospitalization";
   document.body.style.paddingBottom = '90px';
-  document.getElementById('sub').textContent = 'Tap a circle to mark a step done, then Save. Press and hold a line to copy it.';
+  document.getElementById('sub').textContent = 'Tap a line to edit it. Tap a circle when a step is done. Drag ⋮⋮ to move a line. Then Save.';
 }
 
 function draw(){
@@ -178,7 +241,7 @@ function draw(){
   const hosp = who === 'Hospital';
   if (hosp) groups.sort((a, b) => (b[0] === TICK) - (a[0] === TICK));   // next steps on top
   let html = flat.length ? `<details class="grpbox" open><summary><span>${who === 'Hospital' ? 'Summary' : 'Basics: ID, allergies, doctors'}</span><span class="cnt">${flat.length} ›</span></summary>`
-             + flat.map(([k, v]) => row(k, v, true)).join('') + '</details>' : '';
+             + flat.map(([k, v]) => row(k, v, '')).join('') + `<button class="addrow" data-g="">＋ Add a line</button></details>` : '';
   let top = '';
   groups.forEach(([g, obj]) => {
     const tick = hosp && g === TICK;
@@ -189,19 +252,25 @@ function draw(){
     const chips = types.length > 1 ? `<div class="chips" data-g="${esc(g)}"><button class="chip on" data-t="">All</button>`
         + types.map(t => `<button class="chip" data-t="${esc(t)}">${esc(t)} <small>${ents.filter(([k, v]) => v && v.t === t).length}</small></button>`).join('') + '</div>' : '';
     const box = `<details class="grpbox"${hosp ? ' open' : ''}><summary><span>${esc(g)}</span><span class="cnt">${cnt} ›</span></summary>${chips}`
-          + ents.map(([k, v]) => `<div class="fi" data-t="${esc((v && v.t) || '')}">${row(k, v, false, tick)}</div>`).join('') + '</details>';
+          + ents.map(([k, v]) => row(k, v, g, tick)).join('') + `<button class="addrow" data-g="${esc(g)}">＋ Add ${tick ? 'a step' : 'a line'}</button></details>`;
     if (tick) top += box; else html += box;
   });
   html = top + html;
   L.innerHTML = items.length ? html : `<div class="empty">Nothing saved ${who === 'Hospital' ? 'about the hospital stay' : 'for ' + who} yet.</div>`;
   L.querySelectorAll('.hold').forEach(el => {
     // Phones only allow copying inside the finger-lift event, so the hold arms it and the lift copies.
-    let t = null, ready = false;
-    const start = () => { ready = false; el.classList.add('pressing');
+    let t = null, ready = false, touched = false;
+    const start = e => { if (e.type === 'touchstart') touched = true; else if (touched) return;
+      ready = false; el.classList.add('pressing');
       t = setTimeout(() => { t = null; ready = true; el.classList.add('armed');
         if (tg && tg.HapticFeedback) tg.HapticFeedback.impactOccurred('medium'); }, 450); };
     const cancel = () => { if (t) clearTimeout(t); t = null; ready = false; el.classList.remove('pressing', 'armed'); };
-    const end = e => { const go = ready; cancel(); if (go) { if (e.cancelable) e.preventDefault(); held(el); } };
+    const end = e => {
+      if (e.type === 'mouseup' && touched) return;
+      const go = ready, tap = !!t; cancel();
+      if (go) { if (e.cancelable) e.preventDefault(); held(el); }
+      else if (tap && !e.target.closest('button,.drag')) { if (e.cancelable) e.preventDefault(); openEdit(el.dataset.g, el.dataset.key); }
+    };
     el.addEventListener('touchstart', start, {passive: true});
     el.addEventListener('touchmove', cancel, {passive: true});
     el.addEventListener('touchend', end); el.addEventListener('touchcancel', cancel);
@@ -220,10 +289,10 @@ function draw(){
     if (on === saved) delete ticks[k]; else ticks[k] = on;
     it.classList.toggle('done', on); b.textContent = on ? '✓' : '';
     if (tg && tg.HapticFeedback) tg.HapticFeedback.selectionChanged();
-    const n = Object.keys(ticks).length, bar = document.getElementById('savebar');
-    bar.style.display = n ? 'block' : 'none';
-    document.getElementById('saveticks').textContent = `Save ${n} change${n > 1 ? 's' : ''}`;
+    bar();
   });
+  L.querySelectorAll('.addrow').forEach(b => b.onclick = () => openEdit(b.dataset.g, ''));
+  initDrag(L);
   L.querySelectorAll('button[data-open]').forEach(b => b.onclick = () => openUrl(b.dataset.open));
   L.querySelectorAll('button[data-del]').forEach(b => b.onclick = () => {
     const k = b.dataset.del;
@@ -237,7 +306,15 @@ document.getElementById('save').onclick = () => {
   if (!key || !val) { document.getElementById('err').textContent = 'Fill in both the label and the value.'; return; }
   send({a: 'info_set', who, key, val});
 };
-document.getElementById('saveticks').onclick = () => send({a: 'info_ticks', who, group: TICK, set: ticks});
+document.getElementById('saveticks').onclick = () => saveAll(null);
+document.getElementById('esave').onclick = () => {
+  const nk = document.getElementById('ek').value.trim(), nv = document.getElementById('ev').value.trim();
+  if (!nk) { document.getElementById('eerr').textContent = 'Give it a title.'; return; }
+  saveAll({group: ed.g, key: ed.k || '', newkey: nk, text: nv});
+};
+document.getElementById('edel').onclick = () => { if (confirm(`Remove "${ed.k}"?`)) saveAll({group: ed.g, key: ed.k, remove: true}); };
+document.getElementById('ecancel').onclick = closeEdit;
+if (tg && tg.disableVerticalSwipes) tg.disableVerticalSwipes();   // so dragging a line doesn't close the page
 document.getElementById('chat').onclick = () => send({a: 'info_chat', who});
 
 load().then(draw).catch(() => {
