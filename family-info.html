@@ -51,6 +51,8 @@ input{width:100%;padding:11px;border-radius:10px;border:none;background:var(--bg
 .item.done .v{text-decoration:line-through;color:var(--hint);font-weight:500}
 .drag{flex:none;color:var(--hint);font-size:17px;font-weight:700;padding:8px 2px 8px 6px;touch-action:none;cursor:grab;letter-spacing:-4px;user-select:none;-webkit-user-select:none}
 .fi.dragging .item{box-shadow:0 6px 18px rgba(0,0,0,.22);transform:scale(1.02);position:relative;z-index:5}
+.sumr{display:flex;align-items:center;gap:10px}
+.plus{width:32px;height:32px;border-radius:50%;border:none;background:var(--btn);color:var(--btntext);font-size:22px;font-weight:600;line-height:30px;padding:0;flex:none}
 .addrow{width:100%;border:1.5px dashed var(--hint);background:none;color:var(--link);border-radius:12px;padding:10px;font-size:14px;font-weight:600;margin:2px 0 8px}
 #sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;z-index:20}
 #sheet.on{display:flex}
@@ -251,7 +253,7 @@ function draw(){
     const types = [...new Set(ents.map(([k, v]) => v && v.t).filter(Boolean))];
     const chips = types.length > 1 ? `<div class="chips" data-g="${esc(g)}"><button class="chip on" data-t="">All</button>`
         + types.map(t => `<button class="chip" data-t="${esc(t)}">${esc(t)} <small>${ents.filter(([k, v]) => v && v.t === t).length}</small></button>`).join('') + '</div>' : '';
-    const box = `<details class="grpbox"${hosp ? ' open' : ''}><summary><span>${esc(g)}</span><span class="cnt">${cnt} ›</span></summary>${chips}`
+    const box = `<details class="grpbox"${hosp ? ' open' : ''}><summary><span>${esc(g)}</span><span class="sumr"><span class="cnt">${cnt} ›</span><button class="plus" data-g="${esc(g)}" aria-label="Add">+</button></span></summary>${chips}`
           + ents.map(([k, v]) => row(k, v, g, tick)).join('') + `<button class="addrow" data-g="${esc(g)}">＋ Add ${tick ? 'a step' : 'a line'}</button></details>`;
     if (tick) top += box; else html += box;
   });
@@ -292,6 +294,7 @@ function draw(){
     bar();
   });
   L.querySelectorAll('.addrow').forEach(b => b.onclick = () => openEdit(b.dataset.g, ''));
+  L.querySelectorAll('.plus').forEach(b => b.onclick = e => { e.preventDefault(); e.stopPropagation(); openEdit(b.dataset.g, ''); });
   initDrag(L);
   L.querySelectorAll('button[data-open]').forEach(b => b.onclick = () => openUrl(b.dataset.open));
   L.querySelectorAll('button[data-del]').forEach(b => b.onclick = () => {
