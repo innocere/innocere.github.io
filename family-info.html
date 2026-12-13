@@ -96,7 +96,8 @@ textarea{width:100%;padding:11px;border-radius:10px;border:none;background:var(-
 <script>
 const tg = window.Telegram && Telegram.WebApp; if (tg) { tg.ready(); tg.expand(); }
 let I = {}, who = 'Dad', admin = false;
-const TICK = 'Next steps';   // on the hospital page these lines get a done circle
+const TICK = 'Next steps';
+const NO_ADD = ['Medications', 'Reports'];   // these fill in from Drive and from what's sent to the bot
 let ticks = {};               // changes not saved yet: line -> done?
 const esc = s => String(s||'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const b64 = s => { s = s.replace(/-/g,'+').replace(/_/g,'/'); s += '='.repeat((4 - s.length % 4) % 4); return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
@@ -264,8 +265,8 @@ function draw(){
     const types = [...new Set(ents.map(([k, v]) => v && v.t).filter(Boolean))];
     const chips = types.length > 1 ? `<div class="chips" data-g="${esc(g)}"><button class="chip on" data-t="">All</button>`
         + types.map(t => `<button class="chip" data-t="${esc(t)}">${esc(t)} <small>${ents.filter(([k, v]) => v && v.t === t).length}</small></button>`).join('') + '</div>' : '';
-    const box = `<details class="grpbox"${hosp ? ' open' : ''}><summary><span>${esc(g)}</span><span class="sumr"><span class="cnt">${cnt} ›</span><button class="plus" data-g="${esc(g)}" aria-label="Add">+</button></span></summary>${chips}`
-          + ents.map(([k, v]) => row(k, v, g, tick)).join('') + `<button class="addrow" data-g="${esc(g)}">＋ Add ${tick ? 'a step' : 'a line'}</button></details>`;
+    const box = `<details class="grpbox"${hosp ? ' open' : ''}><summary><span>${esc(g)}</span><span class="sumr"><span class="cnt">${cnt} ›</span>${NO_ADD.includes(g) ? '' : `<button class="plus" data-g="${esc(g)}" aria-label="Add">+</button>`}</span></summary>${chips}`
+          + ents.map(([k, v]) => row(k, v, g, tick)).join('') + (NO_ADD.includes(g) ? '' : `<button class="addrow" data-g="${esc(g)}">＋ Add ${tick ? 'a step' : 'a line'}</button>`) + '</details>';
     if (tick) top += box; else html += box;
   });
   html = top + html;
