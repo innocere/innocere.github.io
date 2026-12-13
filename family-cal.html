@@ -45,7 +45,7 @@ h1{font-size:20px;margin:0 0 2px;display:flex;justify-content:space-between;alig
 .acts button.danger{color:var(--red)}
 .acts button.off{opacity:.35}
 .cardacts{display:grid!important;grid-template-columns:1fr 1fr;gap:6px}
-.cardacts button:first-child{grid-column:1 / -1}
+.cardacts .pick{grid-column:1 / -1}
 .addbtn{background:var(--greenbg);color:var(--green);font-size:14px;padding:7px 12px}
 .pick{display:none;margin-top:8px}
 .banner{background:var(--amberbg);color:var(--amber);border:2px solid var(--amber);border-radius:12px;padding:12px;margin:0 0 12px;font-size:15px;cursor:pointer}
@@ -177,21 +177,22 @@ function card(a){
   const btn = (act, label, ok, cls = '', why = '') => ok
     ? `<button class="${cls}" data-a="${act}" data-id="${a.id}">${label}</button>`
     : `<button class="off ${cls}" disabled title="${why}">${label}</button>`;
+  // One "Give to" button: admins hand it over right away; the person taking it asks someone, who accepts.
   const acts = [
     btn('take', "✋ I'll take it", !a.hid, !a.hid ? 'main' : '', 'Someone is already taking it'),
-    btn('pass', '↪️ Pass to…', mine, '', 'Only the person taking it can pass it'),
-    btn('assign', '👤 Assign to…', admin, '', 'Admins only'),
+    btn('give', '👥 Give to…', admin || mine, '', 'Only the person taking it or an admin'),
     btn('done', '✅ Done', mine || admin, '', 'Only the person taking it or an admin'),
     btn('cancel', '🗑 Cancel', canCancel, 'danger', 'Only the person who added it, the person taking it, or an admin'),
   ];
   const tag = x => esc(x[1]) + (String(x[0]).startsWith('fam:') ? ' <small>(not on the bot)</small>' : '');
-  const others = M.filter(x => x[0] !== me).map(x => `<button data-a="passto" data-id="${a.id}" data-to="${x[0]}">${tag(x)}</button>`).join('');
-  const everyone = M.map(x => `<button data-a="assignto" data-id="${a.id}" data-to="${x[0]}">${tag(x)}</button>`).join('');
+  const giveAct = admin ? 'assignto' : 'passto';
+  const people = M.filter(x => admin || x[0] !== me).filter(x => x[0] !== a.hid)
+    .map(x => `<button data-a="${giveAct}" data-id="${a.id}" data-to="${x[0]}">${tag(x)}</button>`).join('');
+  const giveNote = admin ? `Give it to (set right away):` : `Ask someone to take it (it stays yours until they accept):`;
   return `<div class="ap"><div class="row"><div class="when"><div class="m">${DOW[d.getDay()]}</div><div class="n">${d.getDate()}</div><div class="t">${MON[d.getMonth()]} · ${t12(a.time)}</div></div>
     <div class="body"><div class="w">${esc(a.who)}</div><div class="x">${esc(a.what) || '(no details)'}</div>${who}${pass}</div></div>
     ${req}<div class="acts cardacts">${acts.join('')}</div>
-    <div class="pick" id="pick-${a.id}"><div class="sub" style="width:100%;margin:0">Pass to:</div>${others || '<span class="sub">Nobody else in the family list yet.</span>'}</div>
-    <div class="pick" id="asg-${a.id}"><div class="sub" style="width:100%;margin:0">Who is taking ${a.who === 'Mom' ? 'her' : 'him'}? (on their behalf)</div>${everyone}</div></div>`;
+    <div class="pick" id="pick-${a.id}"><div class="sub" style="width:100%;margin:0">${giveNote}</div>${people || '<span class="sub">Nobody else in the family list yet.</span>'}</div></div>`;
 }
 
 function drawList(){
@@ -202,8 +203,7 @@ function drawList(){
   L.querySelectorAll('[data-ask]').forEach(p => p.onclick = () => ask(A.find(x => x.id === p.dataset.ask)));
   L.querySelectorAll('button[data-a]').forEach(b => b.onclick = () => {
     const a = b.dataset.a, id = b.dataset.id;
-    if (a === 'pass') { document.getElementById('pick-'+id).classList.toggle('on'); return; }
-    if (a === 'assign') { document.getElementById('asg-'+id).classList.toggle('on'); return; }
+    if (a === 'give') { document.getElementById('pick-'+id).classList.toggle('on'); return; }
     if (a === 'cancel' && !confirm('Cancel this appointment for everyone?')) return;
     send({a, id, to: b.dataset.to || ''});
   });
