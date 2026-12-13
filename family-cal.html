@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Family appointments</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:var(--tg-theme-bg-color,#fff);--text:var(--tg-theme-text-color,#111);--hint:var(--tg-theme-hint-color,#888);--link:var(--tg-theme-link-color,#2a7ae2);--sec:var(--tg-theme-secondary-bg-color,#f2f2f5);--green:#2e9e5b;--greenbg:#e3f5ea;--red:#A32D2D;--redbg:#FCEBEB;--amber:#854F0B;--amberbg:#FAEEDA}
+*{box-sizing:border-box}
+body{max-width:520px;margin:0 auto;font:15px/1.4 -apple-system,system-ui,sans-serif;background:var(--bg);color:var(--text);padding:14px 14px 40px}
+h1{font-size:20px;margin:0 0 2px}
+.sub{color:var(--hint);font-size:13px;margin-bottom:12px}
+.cal{background:var(--sec);border-radius:14px;padding:10px}
+.head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.head b{font-size:16px}
+.nav{border:none;background:none;font-size:22px;color:var(--link);padding:4px 12px}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+.dow{font-size:11px;color:var(--hint);padding:2px 0}
+.d{aspect-ratio:1;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:14px;color:var(--text);user-select:none;gap:2px}
+.d.out{visibility:hidden}
+.d.today{outline:2px solid var(--link)}
+.d.has{background:var(--greenbg);color:var(--green);font-weight:700}
+.d.open{background:var(--redbg);color:var(--red);font-weight:700}
+.d.sel{box-shadow:inset 0 0 0 2px currentColor}
+.dot{width:5px;height:5px;border-radius:50%;background:currentColor}
+.sec{margin-top:16px}
+.sec h2{font-size:13px;color:var(--hint);text-transform:uppercase;letter-spacing:.03em;margin:0 0 6px;font-weight:600}
+.ap{display:flex;gap:10px;background:var(--sec);border-radius:12px;padding:11px 12px;margin-bottom:6px}
+.when{flex:none;width:54px;text-align:center;border-radius:10px;background:var(--bg);padding:4px 0}
+.when .m{font-size:11px;color:var(--hint);text-transform:uppercase}
+.when .n{font-size:20px;font-weight:700;line-height:1.1}
+.when .t{font-size:11px;color:var(--hint)}
+.body{flex:1;min-width:0}
+.body .w{font-size:13px;color:var(--hint)}
+.body .x{font-weight:600;overflow-wrap:anywhere}
+.pill{display:inline-block;margin-top:4px;font-size:12px;padding:3px 8px;border-radius:8px;background:var(--greenbg);color:var(--green);font-weight:600}
+.pill.no{background:var(--redbg);color:var(--red)}
+.pill.pass{background:var(--amberbg);color:var(--amber);margin-left:4px}
+.empty{color:var(--hint);text-align:center;padding:16px}
+.foot{color:var(--hint);font-size:12px;text-align:center;margin-top:14px}
+</style>
+</head>
+<body>
+<h1>Family appointments</h1>
+<div class="sub" id="sub"></div>
+<div class="cal">
+  <div class="head"><button class="nav" id="prev">‹</button><b id="mon"></b><button class="nav" id="next">›</button></div>
+  <div class="grid" id="grid"></div>
+</div>
+<div class="sec"><h2 id="listTitle">Coming up</h2><div id="list"></div></div>
+<div class="foot">Green: someone is taking them. Red: nobody yet.<br>To take, pass or add an appointment, use the buttons in the chat.</div>
+<script>
+const tg = window.Telegram && Telegram.WebApp; if (tg) { tg.ready(); tg.expand(); }
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+let A = [], updated = '', view = new Date(), sel = null;
+const pad = n => String(n).padStart(2,'0');
+const key = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const esc = s => String(s||'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function t12(hm){ let [h,m]=hm.split(':').map(Number); const ap=h>=12?'pm':'am'; h=h%12||12; return m?`${h}:${pad(m)}${ap}`:`${h}${ap}`; }
+
+async function load(){
+  let b = (new URLSearchParams(location.search).get('z') || '').replace(/-/g,'+').replace(/_/g,'/');
+  if (!b) return;
+  b += '='.repeat((4 - b.length % 4) % 4);
+  const bytes = Uint8Array.from(atob(b), c => c.charCodeAt(0));
+  const st = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  const d = JSON.parse(await new Response(st).text());
+  updated = d.u || '';
+  // a: [date, time, for, what, holder, passTo]
+  A = (d.a || []).map(x => ({date:x[0], time:x[1], who:x[2], what:x[3], holder:x[4], pass:x[5]}))
+                .sort((p,q) => (p.date+p.time).localeCompare(q.date+q.time));
+}
+
+function drawCal(){
+  const y = view.getFullYear(), m = view.getMonth();
+  document.getElementById('mon').textContent = `${MON[m]} ${y}`;
+  const g = document.getElementById('grid'); g.innerHTML = '';
+  DOW.forEach(w => g.insertAdjacentHTML('beforeend', `<div class="dow">${w[0]}</div>`));
+  const first = new Date(y, m, 1), days = new Date(y, m+1, 0).getDate(), today = key(new Date());
+  for (let i = 0; i < first.getDay(); i++) g.insertAdjacentHTML('beforeend','<div class="d out"></div>');
+  for (let n = 1; n <= days; n++){
+    const k = `${y}-${pad(m+1)}-${pad(n)}`, here = A.filter(a => a.date === k);
+    const cls = ['d']; if (k === today) cls.push('today');
+    if (here.length) cls.push(here.some(a => !a.holder) ? 'open' : 'has');
+    if (k === sel) cls.push('sel');
+    const el = document.createElement('div'); el.className = cls.join(' ');
+    el.innerHTML = `<span>${n}</span>${here.length ? '<span class="dot"></span>' : ''}`;
+    if (here.length) el.onclick = () => { sel = sel === k ? null : k; draw(); };
+    g.appendChild(el);
+  }
+}
+
+function card(a){
+  const d = new Date(a.date+'T12:00');
+  const who = a.holder ? `<span class="pill">🚗 ${esc(a.holder)}</span>` : '<span class="pill no">⚠️ Nobody yet</span>';
+  const pass = a.pass ? `<span class="pill pass">asked ${esc(a.pass)}</span>` : '';
+  return `<div class="ap"><div class="when"><div class="m">${DOW[d.getDay()]}</div><div class="n">${d.getDate()}</div><div class="t">${MON[d.getMonth()]} · ${t12(a.time)}</div></div>
+    <div class="body"><div class="w">${esc(a.who)}</div><div class="x">${esc(a.what) || '(no details)'}</div>${who}${pass}</div></div>`;
+}
+
+function drawList(){
+  const items = sel ? A.filter(a => a.date === sel) : A;
+  document.getElementById('listTitle').textContent = sel ? new Date(sel+'T12:00').toDateString() : 'Coming up';
+  document.getElementById('list').innerHTML = items.length ? items.map(card).join('') : '<div class="empty">No upcoming appointments.</div>';
+}
+
+function draw(){ drawCal(); drawList(); }
+document.getElementById('prev').onclick = () => { view = new Date(view.getFullYear(), view.getMonth()-1, 1); draw(); };
+document.getElementById('next').onclick = () => { view = new Date(view.getFullYear(), view.getMonth()+1, 1); draw(); };
+
+load().then(() => {
+  const open = A.filter(a => !a.holder).length;
+  document.getElementById('sub').textContent =
+    `${A.length} upcoming` + (open ? ` · ${open} still need someone` : ' · all covered') + (updated ? ` · as of ${updated}` : '');
+  draw();
+}).catch(e => { document.getElementById('sub').textContent = 'Could not read the appointments. Open it again from the chat.'; });
+</script>
+</body>
+</html>
