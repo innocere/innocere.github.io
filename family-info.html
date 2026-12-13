@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Family info</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:var(--tg-theme-bg-color,#fff);--text:var(--tg-theme-text-color,#111);--hint:var(--tg-theme-hint-color,#888);--link:var(--tg-theme-link-color,#2a7ae2);--btn:var(--tg-theme-button-color,#2a7ae2);--btntext:var(--tg-theme-button-text-color,#fff);--sec:var(--tg-theme-secondary-bg-color,#f2f2f5);--green:#2e9e5b;--greenbg:#e3f5ea;--red:#A32D2D;--redbg:#FCEBEB}
+*{box-sizing:border-box}
+body{max-width:520px;margin:0 auto;font:15px/1.4 -apple-system,system-ui,sans-serif;background:var(--bg);color:var(--text);padding:14px 14px 40px}
+h1{font-size:20px;margin:0 0 2px}
+.sub{color:var(--hint);font-size:13px;margin-bottom:12px}
+.tabs{display:flex;background:var(--sec);border-radius:11px;padding:3px;margin-bottom:12px}
+.tabs button{flex:1;border:none;background:none;color:var(--hint);font-size:15px;font-weight:600;padding:9px;border-radius:9px}
+.tabs button.on{background:var(--bg);color:var(--text)}
+.item{display:flex;align-items:center;gap:10px;background:var(--sec);border-radius:12px;padding:11px 12px;margin-bottom:6px}
+.item .k{font-size:12px;color:var(--hint);text-transform:uppercase;letter-spacing:.03em}
+.item .v{font-weight:600;overflow-wrap:anywhere}
+.item .txt{flex:1;min-width:0}
+.item button{flex:none;border:none;background:var(--bg);color:var(--link);border-radius:9px;padding:8px 10px;font-size:13px;font-weight:600}
+.item button.del{color:var(--red)}
+.copied{background:var(--greenbg)!important;color:var(--green)!important}
+.empty{color:var(--hint);text-align:center;padding:16px}
+.form{background:var(--sec);border-radius:14px;padding:12px;margin-top:14px}
+.lbl{font-size:12px;color:var(--hint);margin:10px 0 4px;text-transform:uppercase;letter-spacing:.03em}
+.lbl:first-child{margin-top:0}
+input{width:100%;padding:11px;border-radius:10px;border:none;background:var(--bg);color:var(--text);font-size:16px}
+.go{width:100%;margin-top:12px;padding:13px;border:none;border-radius:12px;background:var(--btn);color:var(--btntext);font-size:16px;font-weight:600}
+.alt{width:100%;margin-top:8px;padding:12px;border:none;border-radius:12px;background:var(--sec);color:var(--link);font-size:15px;font-weight:600}
+.err{color:var(--red);font-size:13px;margin-top:8px;min-height:1em}
+</style>
+</head>
+<body>
+<h1>Family info</h1>
+<div class="sub">Tap Copy to copy a number.</div>
+<div class="tabs" id="tabs"><button data-w="Dad">👴 Dad</button><button data-w="Mom">👵 Mom</button></div>
+<div id="list"></div>
+<div class="form">
+  <div class="lbl">Add or change a line</div>
+  <input id="key" placeholder="Label, e.g. SIN or Pharmacy">
+  <div class="lbl">Value</div>
+  <input id="val" placeholder="Value">
+  <div class="err" id="err"></div>
+  <button class="go" id="save">Save</button>
+</div>
+<button class="alt" id="chat">Send it to me in the chat</button>
+<script>
+const tg = window.Telegram && Telegram.WebApp; if (tg) { tg.ready(); tg.expand(); }
+let I = {}, who = 'Dad', admin = false;
+const esc = s => String(s||'').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const b64 = s => { s = s.replace(/-/g,'+').replace(/_/g,'/'); s += '='.repeat((4 - s.length % 4) % 4); return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
+function send(obj){
+  if (tg && tg.initDataUnsafe && tg.initDataUnsafe.query_id) { alert("To save, open this with the info button under the message box."); return; }
+  if (tg && tg.sendData) tg.sendData(JSON.stringify(obj)); else alert('Open this from the Telegram bot.');
+}
+
+async function load(){
+  const q = new URLSearchParams(location.search);
+  who = q.get('w') === 'Mom' ? 'Mom' : 'Dad';
+  admin = q.get('a') === '1';
+  // The details travel encrypted. The key is after the # in the link, which never leaves the phone.
+  const km = (location.hash || '').match(/(?:^#|[&?#])k=([A-Za-z0-9_-]+)/);
+  const z = q.get('z');
+  if (!km || !z) throw new Error('no key');
+  const c = b64(z), k = b64(km[1]);
+  if (k.length < c.length) throw new Error('short key');
+  const plain = c.map((x, i) => x ^ k[i]);
+  const st = new Blob([plain]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  I = JSON.parse(await new Response(st).text());
+}
+
+function draw(){
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.w === who));
+  const items = Object.entries(I[who] || {});
+  const L = document.getElementById('list');
+  L.innerHTML = items.length ? items.map(([k, v], i) =>
+    `<div class="item"><div class="txt"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>
+     <button data-c="${i}">Copy</button>${admin ? `<button class="del" data-d="${i}">✕</button>` : ''}</div>`).join('')
+    : `<div class="empty">Nothing saved for ${who} yet.</div>`;
+  L.querySelectorAll('button[data-c]').forEach(b => b.onclick = async () => {
+    const v = items[+b.dataset.c][1];
+    try { await navigator.clipboard.writeText(v); } catch (e) {
+      const t = document.createElement('textarea'); t.value = v; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove();
+    }
+    b.textContent = 'Copied'; b.classList.add('copied'); setTimeout(() => { b.textContent = 'Copy'; b.classList.remove('copied'); }, 1500);
+  });
+  L.querySelectorAll('button[data-d]').forEach(b => b.onclick = () => {
+    const k = items[+b.dataset.d][0];
+    if (confirm(`Remove "${k}" from ${who}'s info?`)) send({a: 'info_del', who, key: k});
+  });
+}
+
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { who = b.dataset.w; draw(); });
+document.getElementById('save').onclick = () => {
+  const key = document.getElementById('key').value.trim(), val = document.getElementById('val').value.trim();
+  if (!key || !val) { document.getElementById('err').textContent = 'Fill in both the label and the value.'; return; }
+  send({a: 'info_set', who, key, val});
+};
+document.getElementById('chat').onclick = () => send({a: 'info_chat', who});
+
+load().then(draw).catch(() => {
+  document.getElementById('list').innerHTML = '<div class="empty">Couldn\'t open the details here. Tap "Send it to me in the chat" below.</div>';
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.w === who));
+});
+</script>
+</body>
+</html>
