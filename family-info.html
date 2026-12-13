@@ -22,6 +22,11 @@ h1{font-size:20px;margin:0 0 2px}
 .item button.del{color:var(--red)}
 .copied{background:var(--greenbg)!important;color:var(--green)!important}
 .grpbox{margin:0 0 10px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px;-webkit-overflow-scrolling:touch}
+.chip{flex:none;border:1.5px solid var(--sec);background:var(--bg);color:var(--text);border-radius:16px;padding:6px 11px;font-size:13px;font-weight:600}
+.chip small{color:var(--hint);font-weight:600}
+.chip.on{background:var(--btn);border-color:var(--btn);color:var(--btntext)}
+.chip.on small{color:var(--btntext)}
 .grpbox summary{list-style:none;display:flex;justify-content:space-between;align-items:center;background:var(--sec);border-radius:12px;padding:12px;font-weight:700;cursor:pointer}
 .grpbox summary::-webkit-details-marker{display:none}
 .grpbox[open] summary{margin-bottom:6px}
@@ -89,11 +94,13 @@ function age(v){   // "1943 Jul 01" or "1943-07-01" -> " · 83 years old"
 }
 
 const isLink = v => v && typeof v === 'object' && v.link;
-const isGroup = v => v && typeof v === 'object' && !v.link;
+const isGroup = v => v && typeof v === 'object' && !v.link && v.text === undefined;
+const isNote = v => v && typeof v === 'object' && !v.link && v.text !== undefined;
 const driveUrl = v => v.doc ? `https://docs.google.com/document/d/${v.link}/edit` : `https://drive.google.com/file/d/${v.link}/view`;
 function openUrl(u){ if (tg && tg.openLink) tg.openLink(u); else window.open(u, '_blank'); }
 
 function row(k, v, delOk){
+  if (isNote(v)) v = v.text;
   if (isLink(v) && v.text) return `<div class="item"><div class="txt"><div class="k">${esc(k)}</div><div class="v">${esc(v.text)}</div></div>
      <button data-open="${esc(driveUrl(v))}">📄 Open</button></div>`;
   if (isLink(v)) return `<div class="item"><div class="txt"><div class="v">📄 ${esc(k)}</div></div>
@@ -110,9 +117,12 @@ function draw(){
   let html = flat.length ? `<details class="grpbox" open><summary><span>Basics: ID, allergies, doctors</span><span class="cnt">${flat.length} ›</span></summary>`
              + flat.map(([k, v]) => row(k, v, true)).join('') + '</details>' : '';
   groups.forEach(([g, obj]) => {
-    const n = Object.keys(obj).length;
-    html += `<details class="grpbox"><summary><span>${esc(g)}</span><span class="cnt">${n} ›</span></summary>`
-          + Object.entries(obj).map(([k, v]) => row(k, v, false)).join('') + '</details>';
+    const ents = Object.entries(obj), n = ents.length;
+    const types = [...new Set(ents.map(([k, v]) => v && v.t).filter(Boolean))];
+    const chips = types.length > 1 ? `<div class="chips" data-g="${esc(g)}"><button class="chip on" data-t="">All</button>`
+        + types.map(t => `<button class="chip" data-t="${esc(t)}">${esc(t)} <small>${ents.filter(([k, v]) => v && v.t === t).length}</small></button>`).join('') + '</div>' : '';
+    html += `<details class="grpbox"><summary><span>${esc(g)}</span><span class="cnt">${n} ›</span></summary>${chips}`
+          + ents.map(([k, v]) => `<div class="fi" data-t="${esc((v && v.t) || '')}">${row(k, v, false)}</div>`).join('') + '</details>';
   });
   L.innerHTML = items.length ? html : `<div class="empty">Nothing saved for ${who} yet.</div>`;
   L.querySelectorAll('button[data-copy]').forEach(b => b.onclick = async () => {
@@ -122,6 +132,11 @@ function draw(){
     }
     b.textContent = 'Copied'; b.classList.add('copied'); setTimeout(() => { b.textContent = 'Copy'; b.classList.remove('copied'); }, 1500);
   });
+  L.querySelectorAll('.chips').forEach(box => box.querySelectorAll('.chip').forEach(c => c.onclick = () => {
+    box.querySelectorAll('.chip').forEach(x => x.classList.toggle('on', x === c));
+    const t = c.dataset.t;
+    box.parentElement.querySelectorAll('.fi').forEach(it => it.style.display = (!t || it.dataset.t === t) ? '' : 'none');
+  }));
   L.querySelectorAll('button[data-open]').forEach(b => b.onclick = () => openUrl(b.dataset.open));
   L.querySelectorAll('button[data-del]').forEach(b => b.onclick = () => {
     const k = b.dataset.del;
