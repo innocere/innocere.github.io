@@ -73,7 +73,7 @@ textarea{min-height:80px;resize:vertical}
     <div class="grid" id="grid"></div>
   </div>
   <div class="sec"><h2 id="listTitle">Coming up</h2><div id="list"></div></div>
-  <div class="foot">Green: someone is taking them (their initials). Red ?: nobody yet.</div>
+  <div class="foot">Green: someone is taking them (first letters of their name). Red ?: nobody yet.</div>
 </div>
 
 <div id="addView" style="display:none">
@@ -126,9 +126,9 @@ async function load(){
                 .sort((p,q) => (p.date+p.time).localeCompare(q.date+q.time));
 }
 
-function initials(name){   // "Firas Ali" -> "F.A."  (like the karmi calendar)
-  const p = String(name).trim().split(/\s+/).filter(Boolean);
-  return p.length ? p.slice(0, 2).map(w => w[0].toUpperCase() + '.').join('') : '?';
+function initials(name){   // first name, short: Firas -> Fir, May -> May, Maryam -> Mar, Maha -> Mah (all siblings share Ali)
+  const f = String(name).trim().split(/\s+/)[0] || '?';
+  return f.length <= 3 ? f : f.slice(0, 3);
 }
 
 function drawCal(){
@@ -158,12 +158,16 @@ function card(a){
   const acts = [];
   if (!a.hid) acts.push(`<button class="main" data-a="take" data-id="${a.id}">✋ I'll take it</button>`);
   if (a.hid === me) acts.push(`<button data-a="pass" data-id="${a.id}">↪️ Pass to…</button>`, `<button data-a="done" data-id="${a.id}">✅ Done</button>`);
+  if (admin) acts.push(`<button data-a="assign" data-id="${a.id}">👤 Assign to…</button>`);
   if (admin || a.hid === me || a.by === me) acts.push(`<button class="danger" data-a="cancel" data-id="${a.id}">🗑 Cancel</button>`);
-  const others = M.filter(x => x[0] !== me).map(x => `<button data-a="passto" data-id="${a.id}" data-to="${x[0]}">${esc(x[1])}</button>`).join('');
+  const tag = x => esc(x[1]) + (String(x[0]).startsWith('fam:') ? ' <small>(not on the bot)</small>' : '');
+  const others = M.filter(x => x[0] !== me).map(x => `<button data-a="passto" data-id="${a.id}" data-to="${x[0]}">${tag(x)}</button>`).join('');
+  const everyone = M.map(x => `<button data-a="assignto" data-id="${a.id}" data-to="${x[0]}">${tag(x)}</button>`).join('');
   return `<div class="ap"><div class="row"><div class="when"><div class="m">${DOW[d.getDay()]}</div><div class="n">${d.getDate()}</div><div class="t">${MON[d.getMonth()]} · ${t12(a.time)}</div></div>
     <div class="body"><div class="w">${esc(a.who)}</div><div class="x">${esc(a.what) || '(no details)'}</div>${who}${pass}</div></div>
     ${acts.length ? `<div class="acts">${acts.join('')}</div>` : ''}
-    <div class="pick" id="pick-${a.id}">${others || '<span class="sub">Nobody else in the family list yet.</span>'}</div></div>`;
+    <div class="pick" id="pick-${a.id}"><div class="sub" style="width:100%;margin:0">Pass to:</div>${others || '<span class="sub">Nobody else in the family list yet.</span>'}</div>
+    <div class="pick" id="asg-${a.id}"><div class="sub" style="width:100%;margin:0">Who is taking ${a.who === 'Mom' ? 'her' : 'him'}? (on their behalf)</div>${everyone}</div></div>`;
 }
 
 function drawList(){
@@ -174,6 +178,7 @@ function drawList(){
   L.querySelectorAll('button[data-a]').forEach(b => b.onclick = () => {
     const a = b.dataset.a, id = b.dataset.id;
     if (a === 'pass') { document.getElementById('pick-'+id).classList.toggle('on'); return; }
+    if (a === 'assign') { document.getElementById('asg-'+id).classList.toggle('on'); return; }
     if (a === 'cancel' && !confirm('Cancel this appointment for everyone?')) return;
     send({a, id, to: b.dataset.to || ''});
   });
