@@ -24,6 +24,7 @@ h1{font-size:20px;margin:0 0 2px;display:flex;justify-content:space-between;alig
 .d.open{background:var(--redbg);color:var(--red);font-weight:700}
 .d.sel{box-shadow:inset 0 0 0 2px currentColor}
 .dot{width:5px;height:5px;border-radius:50%;background:currentColor}
+.ini{font-size:10px;line-height:1;font-weight:700;letter-spacing:-.02em;max-width:100%;overflow:hidden;white-space:nowrap}
 .sec{margin-top:16px}
 .sec h2{font-size:13px;color:var(--hint);text-transform:uppercase;letter-spacing:.03em;margin:0 0 6px;font-weight:600}
 .ap{background:var(--sec);border-radius:12px;padding:11px 12px;margin-bottom:8px}
@@ -72,7 +73,7 @@ textarea{min-height:80px;resize:vertical}
     <div class="grid" id="grid"></div>
   </div>
   <div class="sec"><h2 id="listTitle">Coming up</h2><div id="list"></div></div>
-  <div class="foot">Green: someone is taking them. Red: nobody yet.</div>
+  <div class="foot">Green: someone is taking them (their initials). Red ?: nobody yet.</div>
 </div>
 
 <div id="addView" style="display:none">
@@ -125,6 +126,11 @@ async function load(){
                 .sort((p,q) => (p.date+p.time).localeCompare(q.date+q.time));
 }
 
+function initials(name){   // "Firas Ali" -> "F.A."  (like the karmi calendar)
+  const p = String(name).trim().split(/\s+/).filter(Boolean);
+  return p.length ? p.slice(0, 2).map(w => w[0].toUpperCase() + '.').join('') : '?';
+}
+
 function drawCal(){
   const y = view.getFullYear(), m = view.getMonth();
   document.getElementById('mon').textContent = `${MON[m]} ${y}`;
@@ -138,7 +144,8 @@ function drawCal(){
     if (here.length) cls.push(here.some(a => !a.holder) ? 'open' : 'has');
     if (k === sel) cls.push('sel');
     const el = document.createElement('div'); el.className = cls.join(' ');
-    el.innerHTML = `<span>${n}</span>${here.length ? '<span class="dot"></span>' : ''}`;
+    const ini = here.map(a => a.holder ? initials(a.holder) : '?').join(' ');
+    el.innerHTML = `<span>${n}</span>${here.length ? `<span class="ini">${esc(ini)}</span>` : ''}`;
     if (here.length) el.onclick = () => { sel = sel === k ? null : k; draw(); };
     g.appendChild(el);
   }
